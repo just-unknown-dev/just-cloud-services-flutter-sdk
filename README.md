@@ -1,0 +1,371 @@
+# just_cloud_services_flutter_sdk
+
+Just Cloud Services for games made with Just Game Engine: player accounts (a
+game signs its players in, and gets a player ID to keep their progress
+under), and with the same sign-in, the player's data in the cloud, display
+names, leaderboards, keeping the engine's achievements, currency and
+inventory in the cloud, player files, shared files and analytics; and the
+game's own files, which need no sign-in.
+
+The designs are in just_cloud_services'
+[docs/design/player-accounts.md](../just_cloud_services/docs/design/player-accounts.md),
+[docs/design/cloud-data-leaderboards.md](../just_cloud_services/docs/design/cloud-data-leaderboards.md)
+and
+[docs/design/storage-analytics.md](../just_cloud_services/docs/design/storage-analytics.md).
+
+## Before a game can sign players in
+
+In the dashboard, the game has a project (its ID is the game's name, as in
+`https://{game}.play.justunknown.com/`) with Player accounts added. The
+public docs, at `https://cloudservices.justunknown.com/docs/`, cover setting
+up each service.
+
+## Use
+
+```dart
+import 'package:just_cloud_services_flutter_sdk/just_cloud_services_flutter_sdk.dart';
+import 'package:just_game_services/just_game_services.dart';
+
+final players = JustCloudAuthProvider(game: 'dustline');
+
+final engine = Engine(
+  config: EngineConfig(
+    services: [AuthManager()..registerProvider(players)],
+  ),
+);
+await engine.initialize();
+
+// The player kept on this device, or a new anonymous one.
+final user = await engine.auth.signIn();
+print(user?.uid); // the player ID
+```
+
+`engine.auth.signIn()` reports failures as `null`. Call the provider itself to
+get the reason: its methods throw `PlayersException`, whose `message` is
+written for players. Refusals a game may handle differently carry a `code`
+too (`taken`, `locked`, `sign-up-limit`, `accounts-off` and others), which,
+unlike the words, never changes. `engine.auth.currentUser.displayName` is
+"Player" and the start of the ID ("Player ABC234"), never the username:
+`JustCloudNames` has the name the player chose.
+
+| Method | Does |
+|---|---|
+| `signIn()` | Resumes the kept player, or makes an anonymous one |
+| `signInWithGoogle()` | Signs in as a Google account's player in this game, or makes one |
+| `signUpWithUsername(u, p)`, `signInWithUsername(u, p)` | Usernames: 3–20 letters, digits, `_`, `.`, `-`; passwords 8–128 characters |
+| `linkGoogle()`, `linkUsername(u, p)` | Adds a way in to the signed-in player; their ID stays |
+| `changePassword(current, next)` | Signs the player's other devices out; this one stays signed in |
+| `deleteAccount()` | Deletes the player for good (app stores require it). It goes with the session kept on the device, so it works while the game has player accounts off |
+| `signOut()` | Ends this device's session. Never throws: the device is signed out either way |
+| `signOutEverywhere()` | Ends every device's session, this one's too: for a lost phone |
+| `accessToken()` | An hour's proof of who the player is, for later services |
+| `player` | A `ValueNotifier<Player?>` to follow sign-ins |
+
+An anonymous player is only on this device: offer `linkGoogle()` or
+`linkUsername()` before they'd lose it. There are no emails or password resets:
+a forgotten password loses the account unless Google is linked too. A 409 from
+a link means that account already has a player in the game; the game may offer
+to sign in as that player instead (its progress replaces this one's).
+
+A 429 is a limit, and its message says how long to wait: too many wrong
+passwords for a username (a quarter of an hour), too many new players from
+one network (an hour) or for the game today, or too many calls a minute.
+Wrong current passwords in `changePassword` count towards the same lock as
+signing in. A busy service (503) is tried again a few times, a second or
+more apart, except a Google sign-in or link and a password change.
+
+### Google on the web
+
+The page leaves for Google's and comes back through
+`https://cloudservices.justunknown.com/players/google/`, which sends it on to
+the game's own site and to no other. `signInWithGoogle()` never completes
+there: the next `initialize()` (when the engine starts) finishes it, and puts
+any problem in `players.googleError` for the game to show. Running locally
+with `flutter run -d chrome`, it comes back to `http://localhost:{port}/`.
+
+Desktop and mobile games open Google in the browser, which comes back
+through the same page. Since anything on a computer could ask for a sign-in
+to any game, that page asks the player "Sign in to {game} on this
+computer?" before sending the browser on to `http://127.0.0.1:47126/`, where
+the game waits. The game takes only the answer to its own sign-in there.
+
+### Settings
+
+The players API's address and the players' Google client ID are given at
+build time, or to the constructor:
+
+```text
+flutter run --dart-define=JUST_CLOUD_PLAYERS_API=https://…/ \
+            --dart-define=JUST_CLOUD_PLAYERS_GOOGLE_CLIENT_ID=….apps.googleusercontent.com
+```
+
+```dart
+JustCloudAuthProvider(game: 'dustline', apiUrl: '…', googleClientId: '…');
+```
+
+The session is kept with `shared_preferences`; on the web, in the game's own
+site's storage. Pass your own `SessionStore` (secure storage, say) to keep it
+elsewhere.
+
+## Cloud data, names and leaderboards
+
+These call the data API with the signed-in player's access token: sign in
+first. Give its address at build time, or to each class:
+
+```text
+flutter run --dart-define=JUST_CLOUD_DATA_API=https://…/
+```
+
+Their calls throw `DataException`, a `PlayersException`: one `catch` takes
+both, `code` too. A token the API refuses is renewed once, and a busy service
+(503) is tried again a few times; a 429 is a limit, never tried again, and
+its message says how long to wait.
+
+### The player's data
+
+```dart
+final data = JustCloudData(players);
+final version = await data.set('progress', {'level': 3});
+final progress = await data.get('progress'); // value, version, updated
+```
+
+| Method | Does |
+|---|---|
+| `get(key)`, `getAll(keys:)` | The player's values; all of them without `keys` |
+| `set(key, value)`, `setMany(values, delete:)`, `delete(key)` | Up to 10 changes, all or none |
+| `getPublic(player)`, `setPublic(key, value)`, `deletePublic(key)` | Public data: any player of the game may read it (`me`, or a player ID) |
+| `gameData(keys:)` | The game's values, which its developer sets in the dashboard |
+
+Keys are 1–64 letters, digits, `_`, `.` or `-`. A value is any JSON up to
+16 KB, and one call changes up to 32 KB of values; a player keeps up to 200
+keys and 256 KB in a game. Give `ifVersion` (0: not there yet) to change a
+key only if no other device has since: if one has, the 409's `versions` say
+what they are now.
+
+Each player, network and game has a budget of reads and writes a minute,
+shares of what the cloud allows every game together. Saving a few KB every
+few seconds is well within it; past it, calls are a 429 for the rest of the
+minute. A busy cloud is a 503, which the SDK tries again on its own.
+
+### Names
+
+`JustCloudNames(players)`: `name()` and `setName('Ana')`. A name is 3–20
+letters, digits, spaces, `_`, `.` or `-`, in any script; rude ones are
+refused, it changes at most once a minute, and until the player chooses one
+it's "Player" and the start of their ID (so names like "Player ABC234" are
+kept for that). Leaderboards show it.
+
+### Leaderboards
+
+The developer makes boards in the dashboard (an id like `high-scores`, which
+is higher or lower better, best or latest score, when it resets, the range
+of scores and how often a player may send one).
+
+```dart
+final boards = JustCloudLeaderboardProvider(players);
+final engine = Engine(
+  config: EngineConfig(
+    services: [
+      LeaderboardManager()
+        ..define(const LeaderboardDefinition(id: 'high-scores'))
+        ..registerProvider(boards),
+    ],
+  ),
+);
+engine.leaderboard.submitScore('high-scores', 1200);
+```
+
+The manager's `submitScore` and `getTopScores` go through it;
+`showLeaderboard` does nothing, as there's no built-in screen. The provider
+itself has more:
+
+| Method | Does |
+|---|---|
+| `boards()` | The game's boards, with their current period and when it ends |
+| `submit(board, score)` | Whether it improved the player's score, and their best |
+| `top(board, period:, limit:)` | The top 1–100 of `current`, `previous`, `all` or a period like `2026-W50` |
+| `previousTop(board)` | Yesterday's, last week's or last month's winners |
+| `myScore(board, around:)` | The player's rank (up to 1,000; past that, none), with up to 10 scores either side |
+
+### Keeping the engine's services
+
+`JustCloudSync` keeps the engine's achievements, currency and inventory under
+the player's `jcs.services` key. List it after the services it keeps:
+
+```dart
+final engine = Engine(
+  config: EngineConfig(
+    services: [
+      AuthManager()..registerProvider(players),
+      AchievementManager()..define(…),
+      CurrencyManager(),
+      InventoryManager(),
+      JustCloudSync(players),
+    ],
+  ),
+);
+await engine.initialize();
+await engine.auth.signIn(); // loads the player's progress
+```
+
+It loads when a player signs in, and saves within 30 seconds of a change,
+when the app is paused or hidden, and on `flush()`. Two devices that each
+earned coins offline end with both; an achievement unlocked on either stays
+unlocked. Call `flush()` before signing out: another player's sign-in on the
+device replaces its progress with theirs from the cloud (the first player's
+stays safe in the cloud). Progress made before syncing was on is added to the
+first player who signs in. Achievements brought from the cloud fire
+`AchievementUnlockedEvent` with `restored: true`, so the game can skip the
+toast. `loadedFor` says whose progress is loaded, and `error` why the last
+save it made on its own failed. It all goes in one value, so up to 16 KB as
+JSON: a few hundred achievements and items.
+
+The cloud copy is only as trustworthy as the device it came from: it backs up
+progress and carries it between devices, and is not an economy.
+
+## Storage and analytics
+
+The developer adds Storage and Analytics to the game's project in the
+dashboard. Player files, shared files and analytics need Player accounts too,
+and call the data API (`JUST_CLOUD_DATA_API`, as above) with the signed-in
+player's token; game files need neither. Every class checks paths, names,
+parameters and sizes with the server's rules before calling, and refuses with
+the `DataException` the server would give (400, or 413 for a size). A 403
+means the service, or its part (player files, shared files), is off.
+
+Paths, for game and player files, are 1–200 characters of letters, digits,
+`.`, `_`, `-` and `/`, in parts separated by `/` that aren't empty and don't
+start with `.`: `levels/1.json`, `saves/slot1.bin`. A content type is like
+`image/png`, without parameters, up to 64 characters on each side of the `/`
+(sent lowercase, as the server keeps it); by default it comes from the extension
+(`.png`, `.jpg`, `.gif`, `.webp`, `.json`, `.txt`), or is
+`application/octet-stream`.
+
+### Game files
+
+Files the developer uploads in the dashboard (up to 100 MB each, 1 GB a
+game): levels, tuning, art added after release. They're public, served from
+`https://{game}.play.justunknown.com/files/{path}` and listed in `/files.json`
+there, and may be a minute old after a change.
+
+```dart
+final files = JustCloudFiles(game: 'dustline');
+for (final file in await files.list()) print('${file.path} ${file.size}');
+final level = await files.download('levels/1.json'); // kept in memory by etag
+final art = files.url('art/sky.png'); // for anything that loads by URL
+```
+
+`download` keeps up to `maxCachedBytes` (32 MB) of files in memory, under
+the etag each came with, and downloads a file again only when the list (read
+again after a minute) has another etag for it. If the list can't be read, it
+downloads the file anyway; and offline, it gives the copy it kept, however
+old, unless the list it last read says the file has changed. Downloads of one
+file at once share one request. A game without Storage, or without files
+yet, is a 404.
+
+### Player files
+
+The signed-in player's private files: saves, replays, screenshots. Only they
+can read them. Each player has a quota the developer sets (1–100 MB, 10 MB by
+default) and up to 1,000 files, both shared with the files they share. When
+the project's players' files together reach 20 GB, uploads are a 507 until
+the developer lowers the quota or deletes some.
+
+```dart
+final files = JustCloudPlayerFiles(players);
+await files.upload('saves/slot1.bin', bytes); // replaces any file there
+final save = await files.download('saves/slot1.bin');
+final usage = await files.usage(); // bytes, quotaBytes, left
+```
+
+| Method | Does |
+|---|---|
+| `list()` | The player's files: path, size, type, updated |
+| `upload(path, bytes, type:)` | The data API signs an upload, the bytes go straight to the file storage, then the data API commits them. Over the quota or the 1,000 files is a 413; past about 60 uploads an hour, a 429; a commit that clashes with another change, a 409 (upload it again); the project's 20 GB reached, a 507. None is retried by itself |
+| `download(path)` | Its bytes, through a download the data API signs for 10 minutes |
+| `delete(path)` | Deletes it |
+| `usage()` | Bytes used (private and shared files) against the quota, and how many private files |
+
+### Shared files
+
+Files players share with every player of the game, newest first, with a name
+(1–100 characters, on one line), an optional description (up to 500, which
+may break lines) and the owner's display name. Neither may hold tabs, `\r` or
+other control characters. They count against the owner's quota.
+
+```dart
+final shared = JustCloudSharedFiles(players);
+await shared.upload('Canyon run', levelBytes, description: 'Fast and narrow');
+final page = await shared.list(); // 50 at a time
+final more = await shared.list(cursor: page.next);
+final level = await shared.download(page.files.first.id);
+await shared.report(page.files.first.id, ReportReason.offensive);
+```
+
+| Method | Does |
+|---|---|
+| `list(mine:, cursor:)` | Visible files and the player's own hidden ones, or with `mine` only the player's own. Their own come with their `state` and `reports` |
+| `upload(name, bytes, type:, description:)` | Signs, uploads and commits, as for player files |
+| `download(id)` | Its bytes. A hidden file is a 404, except to its owner |
+| `delete(id)` | Only its owner can |
+| `report(id, reason)` | `spam`, `offensive`, `cheating` or `other`; once a player. At 5 reports a file is hidden until the developer looks at it in the dashboard |
+
+### Analytics
+
+`JustCloudAnalytics` sends the game's own events, and sessions by itself:
+`session_start` when the game starts (or comes back after 30 minutes in the
+background) and `session_end` with `seconds` (time in the foreground) when it
+goes to the background or stops. List it in the engine's services:
+
+```dart
+final analytics = JustCloudAnalytics(players);
+final engine = Engine(
+  config: EngineConfig(
+    services: [AuthManager()..registerProvider(players), analytics],
+  ),
+);
+await engine.initialize();
+analytics.logEvent('level_complete', {'level': 3, 'stars': 2, 'perfect': true});
+```
+
+Without an engine, call `analytics.start()` and `analytics.stop()`.
+
+- Event and parameter names are 1–40 lowercase letters, digits and `_`,
+  starting with a letter; `session_start` and `session_end` are the client's
+  own. An event has up to 10 parameters, each a string (up to 100
+  characters, with no control characters such as line breaks or tabs, and no
+  half of a character), a finite number or a bool. An event that breaks these
+  is refused when it's logged, so it can't cost the rest of a request.
+- **Never put personal data in parameters**: no names, emails, usernames,
+  player IDs or text a player typed. The dashboard keeps each parameter's
+  values as counts by value, so a name sent as a value would be kept. Use a
+  small, fixed set of values (a level, a weapon), numbers and bools.
+- Events are queued on the device (up to 1,000; the oldest go first) and sent
+  up to 100, and 32 KB, a request: every 60 seconds, once 50 are waiting,
+  when the game goes to the background, and on `flush()`. Events not sent go
+  with the next start. They're sent only while a player is signed in; they
+  carry no player ID past the data API. An event counts on the UTC day it was
+  logged if that's today or yesterday when it arrives; events kept on the
+  device longer count on the day they're sent.
+- If the data API says Analytics is off (403), it stops for the rest of the
+  run and drops new events; `stopped` says so. When a day's limit is reached
+  (429: the player's or the network's events today, or the game's for a day),
+  it keeps the queue and sends nothing more until the next UTC day. After any
+  other 429 it waits a minute, then twice as long each time, up to half an
+  hour. `retryAt` says when it sends again; `error` holds the last failure.
+- Counts are approximate: the server can count a retried batch twice, and
+  copies of the game on one device share one kept queue
+  (`just_cloud.{game}.events`), so two tabs of a web game each save their
+  queue over the other's and an event can be sent twice or never.
+
+## Develop
+
+It depends on `just_game_services` from the engine's workspace, next to this
+folder (`../../JustGameEngine/just_game_engine_workspace`), as do its
+`pubspec_overrides.yaml`'s engine packages.
+
+```text
+flutter pub get
+flutter analyze
+flutter test
+```

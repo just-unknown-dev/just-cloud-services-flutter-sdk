@@ -1,0 +1,241 @@
+/// The data API (`/v1/{game}/…` on the data function's URL), which the
+/// cloud data, names, leaderboards and sync classes call with the player's
+/// access token (docs/design/cloud-data-leaderboards.md, "The data API").
+library;
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'config.dart' as config;
+import 'just_cloud_auth_provider.dart';
+import 'players_api.dart';
+
+/// Why a data call didn't work. A [PlayersException], so one `catch` takes
+/// both: the status is 400 for something the server won't take, 401 for a
+/// sign-in that's over (sign in again), 403 when the game has no player
+/// accounts or the service is off, 404 for no such board, player or file,
+/// 409 for a conflict, 413 for too much data, 429 for a limit (its message
+/// says how long to wait), 503 when the service stayed busy, 507 when the
+/// project's player files are full, and null when it couldn't be reached.
+/// [code] tells apart refusals with the same status. The storage and analytics clients check names,
+/// paths and sizes before calling, with the server's rules, and refuse
+/// with the status the server would give (400, or 413 for a size).
+class DataException extends PlayersException {
+  const DataException(
+    super.status,
+    super.errors, {
+    super.code,
+    this.versions = const {},
+  });
+
+  /// For a 409 from a change made `ifVersion`: the keys' versions now (0 for
+  /// a key that isn't there). Read them again, then change them.
+  final Map<String, int> versions;
+}
+
+/// Calls the data API for [auth]'s game, as its signed-in player. A token
+/// the API refuses is renewed once; a busy service (503) is tried again a
+/// few times, a second or more apart.
+class DataApi {
+  /// [apiUrl] defaults to [config.dataApiUrl]. [wait] stands in for the
+  /// pause between tries, in tests.
+  DataApi(
+    this.auth, {
+    String? apiUrl,
+    http.Client? client,
+    Future<void> Function(Duration)? wait,
+  }) : apiUrl = apiUrl ?? config.dataApiUrl,
+       _client = client,
+       _ownsClient = client == null,
+       _wait = wait ?? Future<void>.delayed;
+
+  final JustCloudAuthProvider auth;
+  final String apiUrl;
+  final bool _ownsClient;
+  final Future<void> Function(Duration) _wait;
+  http.Client? _client;
+
+  /// The most tries a busy service gets.
+  static const tries = 3;
+
+  String get game => auth.game;
+
+  Uri get _base {
+    if (apiUrl.isEmpty) {
+      throw StateError(
+        'The data API has no address: give an apiUrl, or build with '
+        '--dart-define=JUST_CLOUD_DATA_API=<url>.',
+      );
+    }
+    final base = Uri.parse(apiUrl);
+    return base.path.endsWith('/') ? base : base.replace(path: '${base.path}/');
+  }
+
+  /// [method] on `v1/{game}/{path}`, with [query] and a JSON [body]: the
+  /// answer's JSON object. Throws [DataException], or the
+  /// [PlayersException] of a sign-in that couldn't be renewed.
+  Future<Map<String, Object?>> call(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    final url = _base
+        .resolve('v1/${Uri.encodeComponent(game)}/$path')
+        .replace(
+          queryParameters: query == null || query.isEmpty ? null : query,
+        );
+    var (renew, renewed) = (false, false);
+    for (var attempt = 1; ; attempt++) {
+      final token = await auth.accessToken(renew: renew);
+      renew = false;
+      final response = await _send(method, url, token, body);
+      if (response.statusCode == 401 && !renewed) {
+        // Refused: renewed once, then tried again.
+        renew = renewed = true;
+        attempt--;
+        continue;
+      }
+      final pause = _retryAfter(response);
+      if (pause != null && attempt < tries) {
+        await _wait(pause * attempt);
+        continue;
+      }
+      return _answer(response);
+    }
+  }
+
+  /// Sends [request] (made afresh for each try) to an address a call gave:
+  /// a signed upload to the file storage, or a signed download from it.
+  /// Those carry their own signature, not the player's token. A busy
+  /// storage (500 or 503) is tried again a few times, a second or more
+  /// apart; any other answer comes back as it is. Throws [DataException]
+  /// when the storage can't be reached within [timeout].
+  Future<http.Response> send(
+    http.BaseRequest Function() request, {
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    for (var attempt = 1; ; attempt++) {
+      final http.Response response;
+      try {
+        response = await Future(() async {
+          final client = _client ??= http.Client();
+          return http.Response.fromStream(await client.send(request()));
+        }).timeout(timeout);
+      } on Exception {
+        throw const DataException(null, [
+          'Couldn’t reach the file storage. Check the connection and try again.',
+        ]);
+      }
+      final status = response.statusCode;
+      if ((status == 500 || status == 503) && attempt < tries) {
+        await _wait(Duration(seconds: attempt));
+        continue;
+      }
+      return response;
+    }
+  }
+
+  /// Lets go of the HTTP client it made.
+  void close() {
+    if (_ownsClient) {
+      _client?.close();
+      _client = null;
+    }
+  }
+
+  Future<http.Response> _send(
+    String method,
+    Uri url,
+    String token,
+    Object? body,
+  ) async {
+    final request = http.Request(method, url)
+      ..headers['authorization'] = 'Bearer $token';
+    if (body != null) {
+      request.headers['content-type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+    try {
+      return await http.Response.fromStream(
+        await (_client ??= http.Client())
+            .send(request)
+            .timeout(const Duration(seconds: 20)),
+      );
+    } on Exception {
+      throw const DataException(null, [
+        'Couldn’t reach Just Cloud Services. Check the connection and try again.',
+      ]);
+    }
+  }
+
+  /// How long to wait before trying again, for a busy service (503); null
+  /// for an answer to take as it is. A 429 is a limit, never tried again:
+  /// its message says how long to wait.
+  static Duration? _retryAfter(http.Response response) {
+    if (response.statusCode != 503) return null;
+    final seconds = int.tryParse(response.headers['retry-after'] ?? '');
+    return Duration(seconds: (seconds ?? 1).clamp(1, 5));
+  }
+
+  static Map<String, Object?> _answer(http.Response response) {
+    Object? json;
+    try {
+      json = jsonDecode(utf8.decode(response.bodyBytes));
+    } on FormatException {
+      json = null;
+    }
+    final status = response.statusCode;
+    if (status >= 200 && status < 300) {
+      if (json is Map<String, Object?>) return json;
+      throw DataException(status, const [
+        'The server sent back an answer this game can’t read.',
+      ]);
+    }
+    final map = json is Map<String, Object?> ? json : const <String, Object?>{};
+    final errors = map['errors'];
+    final versions = map['versions'];
+    throw DataException(
+      status,
+      errors is List && errors.isNotEmpty
+          ? [for (final e in errors) '$e']
+          : ['Just Cloud Services said $status. Try again.'],
+      code: codeOf(map),
+      versions: {
+        if (versions is Map)
+          for (final MapEntry(:key, :value) in versions.entries)
+            if (value is num) '$key': value.toInt(),
+      },
+    );
+  }
+}
+
+/// [json]'s field [name] as a string, or [fallback].
+String stringOf(
+  Map<String, Object?> json,
+  String name, [
+  String fallback = '',
+]) => json[name] is String ? json[name] as String : fallback;
+
+/// [json]'s field [name] as a whole number, or [fallback].
+int intOf(Map<String, Object?> json, String name, [int fallback = 0]) =>
+    json[name] is num ? (json[name] as num).toInt() : fallback;
+
+/// [json]'s field [name] as a list of objects.
+List<Map<String, Object?>> listOf(Map<String, Object?> json, String name) => [
+  if (json[name] case final List list)
+    for (final item in list)
+      if (item is Map<String, Object?>) item,
+];
+
+/// [json]'s field [name] as an object, or an empty one.
+Map<String, Object?> objectOf(Map<String, Object?> json, String name) =>
+    json[name] is Map<String, Object?>
+    ? json[name] as Map<String, Object?>
+    : const {};
+
+/// [json]'s field [name] as a time, or null.
+DateTime? timeOf(Map<String, Object?> json, String name) =>
+    json[name] is String ? DateTime.tryParse(json[name] as String) : null;

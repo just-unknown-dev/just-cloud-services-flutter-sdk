@@ -1,0 +1,11 @@
+.dart_tool/
+build/
+coverage/
+.flutter-plugins-dependencies
+*.iml
+.idea/
+.DS_Store
+
+# A package's own lock file isn't kept: the games that use it resolve their
+# own (https://dart.dev/tools/pub/private-files#pubspec-lock).
+/pubspec.lock

@@ -1,0 +1,28 @@
+name: just_cloud_services_flutter_sdk
+description: "Just Cloud Services for just_game_engine games: player accounts (anonymous, Google, and username and password), cloud data, names and leaderboards, keeping the engine's achievements, currency and inventory in the cloud, game files, player files, shared files and analytics."
+version: 1.0.0
+publish_to: none
+homepage: https://cloudservices.justunknown.com/
+
+environment:
+  sdk: ^3.11.0
+  # just_game_services needs Flutter 3.47.1.
+  flutter: ">=3.47.1"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.6.0
+  just_game_engine: ^2.1.0
+  # Not on pub.dev yet: the engine workspace's copy (pubspec_overrides.yaml
+  # points its own dependencies there too).
+  just_game_services:
+    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_game_services
+  shared_preferences: ^2.5.0
+  url_launcher: ^6.3.3
+  web: ^1.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

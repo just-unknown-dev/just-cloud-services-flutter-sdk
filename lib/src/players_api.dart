@@ -1,0 +1,342 @@
+/// The players API (`/v1/{game}/…`), call by call.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+/// How a player signs in.
+enum SignInMethod { anonymous, google, username }
+
+/// A player of one game.
+class Player {
+  const Player({
+    required this.id,
+    required this.methods,
+    this.created,
+    this.username,
+  });
+
+  /// [json] as the API sends it: `{id, created, methods, username?}`.
+  factory Player.fromJson(Map<String, Object?> json) {
+    final id = json['id'];
+    if (id is! String || id.isEmpty) {
+      throw const PlayersException(null, [
+        'The server sent a player with no ID.',
+      ]);
+    }
+    final methods = json['methods'];
+    return Player(
+      id: id,
+      created: json['created'] is String
+          ? DateTime.tryParse(json['created'] as String)
+          : null,
+      methods: [
+        if (methods is List)
+          for (final m in methods)
+            ...SignInMethod.values.where((v) => v.name == m),
+      ],
+      username: json['username'] as String?,
+    );
+  }
+
+  /// 26 characters, lowercase letters and digits: the same in every session
+  /// and on every device the player signs in on.
+  final String id;
+
+  /// When the player was made.
+  final DateTime? created;
+
+  /// How they sign in. An anonymous player has only
+  /// [SignInMethod.anonymous]; linking Google or a username replaces it.
+  final List<SignInMethod> methods;
+
+  /// Their username, if they have one.
+  final String? username;
+
+  /// Whether the player has no other way in than the session kept on this
+  /// device.
+  bool get isAnonymous =>
+      methods.isEmpty ||
+      (methods.length == 1 && methods.first == SignInMethod.anonymous);
+}
+
+/// What signing in gives: the player, and their tokens.
+class SignedIn {
+  const SignedIn({
+    required this.player,
+    required this.accessToken,
+    required this.expiresIn,
+    required this.sessionToken,
+  });
+
+  factory SignedIn.fromJson(Map<String, Object?> json) {
+    final player = json['player'];
+    final access = json['accessToken'];
+    final session = json['sessionToken'];
+    final expires = json['expiresIn'];
+    if (player is! Map<String, Object?> ||
+        access is! String ||
+        session is! String ||
+        expires is! num) {
+      throw const PlayersException(null, [
+        'The server sent back a sign-in this game can’t read.',
+      ]);
+    }
+    return SignedIn(
+      player: Player.fromJson(player),
+      accessToken: access,
+      expiresIn: Duration(seconds: expires.toInt()),
+      sessionToken: session,
+    );
+  }
+
+  final Player player;
+
+  /// For later services: an hour's proof of who the player is.
+  final String accessToken;
+  final Duration expiresIn;
+
+  /// Kept on the device to sign in again without asking. Replaced each time
+  /// it's used.
+  final String sessionToken;
+}
+
+/// Why a call didn't work, in words a game can show its players.
+class PlayersException implements Exception {
+  const PlayersException(this.status, this.errors, {this.code});
+
+  /// The HTTP status: 401 a sign-in that's over or wrong, 403 not allowed
+  /// (player accounts off), 409 taken, 429 too many tries. Null when the
+  /// server wasn't reached, or the answer came from Google or the device.
+  final int? status;
+
+  final List<String> errors;
+
+  /// What the refusal is, for code to tell apart refusals with the same
+  /// [status]: `accounts-off`, `service-off`, `player-deleted`,
+  /// `too-many-requests`, `events-daily-limit`, `too-soon`,
+  /// `sign-up-limit`, `locked`, `taken`, `banned`, `board-closed`,
+  /// `over-quota` or `project-files-full`. Null for any other refusal, and
+  /// when the SDK refused by itself. Unlike [errors], a code never changes.
+  final String? code;
+
+  String get message => errors.join(' ');
+
+  @override
+  String toString() => message;
+}
+
+/// Calls the players API for one [game]. A busy service (a 503 that says
+/// when to try again) is tried again, up to [tries] times in all, a second
+/// or more apart; except a Google sign-in or link, whose token works once,
+/// and a password change, whose tries are counted.
+class PlayersApi {
+  /// [baseUrl] is the players function's URL. [wait] stands in for the
+  /// pause between tries, in tests.
+  PlayersApi({
+    required Uri baseUrl,
+    required this.game,
+    required this.client,
+    Future<void> Function(Duration)? wait,
+  }) : baseUrl = baseUrl.path.endsWith('/')
+           ? baseUrl
+           : baseUrl.replace(path: '${baseUrl.path}/'),
+       _wait = wait ?? Future<void>.delayed;
+
+  final Uri baseUrl;
+  final String game;
+  final http.Client client;
+  final Future<void> Function(Duration) _wait;
+
+  /// The most tries a busy service gets.
+  static const tries = 3;
+
+  Future<SignedIn> anonymous() => _signIn('anonymous');
+
+  Future<SignedIn> google(String idToken, String nonce) =>
+      _signIn('google', {'idToken': idToken, 'nonce': nonce}, true);
+
+  Future<SignedIn> signUpWithUsername(String username, String password) =>
+      _signIn('username/sign-up', {'username': username, 'password': password});
+
+  Future<SignedIn> signInWithUsername(String username, String password) =>
+      _signIn('username/sign-in', {'username': username, 'password': password});
+
+  /// A new access token, and a new session token in place of [sessionToken].
+  Future<SignedIn> refresh(String sessionToken) =>
+      _signIn('session', {'sessionToken': sessionToken});
+
+  /// Ends [sessionToken]'s session; with [everywhere], every session of
+  /// its player, on every device.
+  Future<void> signOut(String sessionToken, {bool everywhere = false}) => _call(
+    'POST',
+    'sign-out',
+    body: {'sessionToken': sessionToken, if (everywhere) 'everywhere': true},
+  );
+
+  Future<Player> me(String accessToken) async =>
+      _player(await _call('GET', 'me', accessToken: accessToken));
+
+  Future<Player> linkGoogle(
+    String accessToken,
+    String idToken,
+    String nonce,
+  ) async => _player(
+    await _call(
+      'POST',
+      'link/google',
+      accessToken: accessToken,
+      body: {'idToken': idToken, 'nonce': nonce},
+      once: true,
+    ),
+  );
+
+  Future<Player> linkUsername(
+    String accessToken,
+    String username,
+    String password,
+  ) async => _player(
+    await _call(
+      'POST',
+      'link/username',
+      accessToken: accessToken,
+      body: {'username': username, 'password': password},
+    ),
+  );
+
+  /// Changes the player's password. Their other sessions end: only
+  /// [sessionToken]'s, if given, stays.
+  Future<void> changePassword(
+    String accessToken,
+    String password,
+    String newPassword, {
+    String? sessionToken,
+  }) => _call(
+    'POST',
+    'me/password',
+    accessToken: accessToken,
+    body: {
+      'password': password,
+      'newPassword': newPassword,
+      'sessionToken': ?sessionToken,
+    },
+    once: true,
+  );
+
+  /// Deletes the player, as [accessToken] says, or with no access token, as
+  /// [sessionToken] (a live session of theirs) says. A session token works
+  /// while the game has player accounts off, when no access token can be
+  /// had.
+  Future<void> deleteMe(String? accessToken, {String? sessionToken}) {
+    if ((accessToken == null) == (sessionToken == null)) {
+      throw ArgumentError('Give an access token or a session token.');
+    }
+    return _call(
+      'DELETE',
+      'me',
+      accessToken: accessToken,
+      body: sessionToken == null ? null : {'sessionToken': sessionToken},
+    );
+  }
+
+  Future<SignedIn> _signIn(
+    String path, [
+    Map<String, Object?>? body,
+    bool once = false,
+  ]) async => SignedIn.fromJson(
+    await _call('POST', path, body: body ?? const {}, once: once),
+  );
+
+  Player _player(Map<String, Object?> json) {
+    final player = json['player'];
+    if (player is! Map<String, Object?>) {
+      throw const PlayersException(null, ['The server sent back no player.']);
+    }
+    return Player.fromJson(player);
+  }
+
+  /// [method] on `v1/{game}/{path}`: the answer's JSON object. Tried again
+  /// when the service is busy, unless [once].
+  Future<Map<String, Object?>> _call(
+    String method,
+    String path, {
+    String? accessToken,
+    Map<String, Object?>? body,
+    bool once = false,
+  }) async {
+    for (var attempt = 1; ; attempt++) {
+      final response = await _send(method, path, accessToken, body);
+      final seconds = int.tryParse(response.headers['retry-after'] ?? '');
+      // Only a busy table says when to try again: a 503 without it (Google
+      // sign-in not set up) won't change.
+      if (response.statusCode == 503 &&
+          seconds != null &&
+          !once &&
+          attempt < tries) {
+        await _wait(Duration(seconds: seconds.clamp(1, 5)) * attempt);
+        continue;
+      }
+      return _answer(response);
+    }
+  }
+
+  Future<http.Response> _send(
+    String method,
+    String path,
+    String? accessToken,
+    Map<String, Object?>? body,
+  ) async {
+    final request = http.Request(
+      method,
+      baseUrl.resolve('v1/${Uri.encodeComponent(game)}/$path'),
+    );
+    if (accessToken != null) {
+      request.headers['authorization'] = 'Bearer $accessToken';
+    }
+    if (body != null) {
+      request.headers['content-type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+    try {
+      return await http.Response.fromStream(
+        await client.send(request).timeout(const Duration(seconds: 20)),
+      );
+    } on Exception {
+      throw const PlayersException(null, [
+        'Couldn’t reach Just Cloud Services. Check the connection and try again.',
+      ]);
+    }
+  }
+
+  static Map<String, Object?> _answer(http.Response response) {
+    Object? json;
+    try {
+      json = jsonDecode(utf8.decode(response.bodyBytes));
+    } on FormatException {
+      json = null;
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (json is Map<String, Object?>) return json;
+      throw PlayersException(response.statusCode, const [
+        'The server sent back an answer this game can’t read.',
+      ]);
+    }
+    final map = json is Map<String, Object?> ? json : const <String, Object?>{};
+    final errors = map['errors'];
+    throw PlayersException(
+      response.statusCode,
+      errors is List && errors.isNotEmpty
+          ? [for (final e in errors) '$e']
+          : ['Just Cloud Services said ${response.statusCode}. Try again.'],
+      code: codeOf(map),
+    );
+  }
+}
+
+/// A refusal's `code`, from its answer [json]: null when it has none.
+String? codeOf(Map<String, Object?> json) =>
+    json['code'] is String && (json['code'] as String).isNotEmpty
+    ? json['code'] as String
+    : null;
