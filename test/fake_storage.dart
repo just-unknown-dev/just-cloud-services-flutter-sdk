@@ -26,12 +26,16 @@ class FakeStorage {
   /// "METHOD path", call by call.
   final calls = <String>[];
 
+  /// Each call's headers, in the order of [calls].
+  final headers = <Map<String, String>>[];
+
   /// The next calls are answered with these (status, S3 error code), in
   /// turn.
   final failNext = <(int, String)>[];
 
   Future<http.Response> answer(http.Request req) async {
     calls.add('${req.method} ${req.url.path}');
+    headers.add(Map.of(req.headers));
     if (failNext.isNotEmpty) {
       final (status, code) = failNext.removeAt(0);
       return _error(status, code);
@@ -148,6 +152,9 @@ class FakeCdn {
 
   /// "GET path", call by call.
   final calls = <String>[];
+
+  /// Each call's headers, in the order of [calls].
+  final headers = <Map<String, String>>[];
   var _next = 0;
 
   late final client = MockClient(_answer);
@@ -164,6 +171,7 @@ class FakeCdn {
 
   Future<http.Response> _answer(http.Request req) async {
     calls.add('${req.method} ${req.url.path}');
+    headers.add(Map.of(req.headers));
     if (offline) throw http.ClientException('offline');
     if (req.url.host != host || !storageOn || req.url.scheme != 'https') {
       return http.Response('Not found', 404);

@@ -29,6 +29,18 @@ class FakePlayers {
   /// deleting is a 403.
   var accountsOff = false;
 
+  /// Each call's headers, in the order of [calls].
+  final headers = <Map<String, String>>[];
+
+  /// The game's API keys, each with the headers its app must come with (an
+  /// Android app's package and certificate, an iOS or macOS app's bundle;
+  /// none for the others). The data API ([FakeData]) checks them too.
+  final keys = <String, Map<String, String>>{};
+
+  /// Require API keys on: calls without one of [keys] and its app's
+  /// headers are refused, as [keyRefusal] says.
+  var requireKeys = false;
+
   late final client = MockClient(_answer);
 
   String _id() => 'p${(_next++).toString().padLeft(25, '0')}';
@@ -64,6 +76,7 @@ class FakePlayers {
     final prefix = '/v1/$game/';
     final rest = path.startsWith(prefix) ? path.substring(prefix.length) : path;
     calls.add('${req.method} $rest');
+    headers.add(Map.of(req.headers));
     if (down != null) return _error(down!, 'Down for the test.');
     final body = req.body.isEmpty
         ? <String, Object?>{}
@@ -77,6 +90,9 @@ class FakePlayers {
         'Player accounts are off for $game.',
         code: 'accounts-off',
       );
+    }
+    if (route != 'POST sign-out' && route != 'DELETE me') {
+      if (keyRefusal(req, this) case final refused?) return refused;
     }
     if (route == 'DELETE me' && bearer == null) {
       // With a session token instead, as the players function takes it.
@@ -211,6 +227,40 @@ class FakePlayers {
         status,
         headers: {'content-type': 'application/json'},
       );
+}
+
+/// The players and data functions' key check, for [players]' game and keys
+/// (docs/design/apps-app-check.md, "Checking keys"): a 403
+/// `api-key-invalid` with the contract's words, or null to go on.
+http.Response? keyRefusal(http.Request req, FakePlayers players) {
+  if (!players.requireKeys) return null;
+  final game = players.game;
+  final key = req.headers['x-just-key'];
+  final app = key == null ? null : players.keys[key];
+  final String message;
+  if (key == null) {
+    message =
+        '$game needs an API key: build the game with its config from the '
+        'dashboard.';
+  } else if (app == null) {
+    message =
+        "That API key isn't one of $game's: download the project's config "
+        'again.';
+  } else if (app.entries.any((e) => req.headers[e.key] != e.value)) {
+    message =
+        "That API key belongs to another app of $game: check the app's "
+        'package, certificate, bundle or web address in the dashboard.';
+  } else {
+    return null;
+  }
+  return http.Response(
+    jsonEncode({
+      'errors': [message],
+      'code': 'api-key-invalid',
+    }),
+    403,
+    headers: {'content-type': 'application/json'},
+  );
 }
 
 /// An unsigned Google ID token with [sub] and [nonce].

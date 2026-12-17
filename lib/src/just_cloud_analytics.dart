@@ -64,19 +64,22 @@ final class _Event {
 ///
 /// If the data API says Analytics is off for the game (403), it stops for
 /// the rest of the run: it sends nothing more and drops new events, keeping
-/// those already queued for the next start. When a day's limit is reached
-/// (429: the player's or the network's events today, or the game's events
-/// for a day), it keeps the queue and sends nothing more until the next UTC
-/// day. After any other 429 it waits a minute before sending again, then
-/// twice as long each time it's refused, up to half an hour.
+/// those already queued for the next start. If it refuses the build's API
+/// key (403, `api-key-invalid`), it sends nothing more this run either, but
+/// keeps queueing new events, for a start that can send them. When a day's
+/// limit is reached (429: the player's or the network's events today, or the
+/// game's events for a day), it keeps the queue and sends nothing more until
+/// the next UTC day. After any other 429 it waits a minute before sending
+/// again, then twice as long each time it's refused, up to half an hour.
 ///
 /// Counts are approximate. Besides the server's own retries, every copy of
 /// the game on one device shares one kept queue (`just_cloud.{game}.events`
 /// in the store): two tabs of a web game each save their own queue over
 /// the other's, so an event can be sent twice or never.
 class JustCloudAnalytics implements EngineService {
-  /// [apiUrl] defaults to `JUST_CLOUD_DATA_API`. The queue is kept in
-  /// [store] (`shared_preferences` unless given). It follows the app's
+  /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
+  /// `JUST_CLOUD_DATA_API`. The queue is kept in [store]
+  /// (`shared_preferences` unless given). It follows the app's
   /// lifecycle for sessions and for sending when the game goes to the
   /// background.
   JustCloudAnalytics(
@@ -161,6 +164,7 @@ class JustCloudAnalytics implements EngineService {
   var _dirty = false;
   var _started = false;
   var _stopped = false;
+  var _dropping = false;
   Duration? _backoff;
   DateTime? _retryAt;
   DateTime? _foregroundSince;
@@ -185,14 +189,19 @@ class JustCloudAnalytics implements EngineService {
   /// The words of that refusal, for an answer without its code.
   static const _dailyLimit = 'as many events as it may';
 
+  /// The players and data APIs' code for a call without an API key the game
+  /// takes.
+  static const _apiKeyInvalidCode = 'api-key-invalid';
+
   /// The player accounts it sends as.
   JustCloudAuthProvider get auth => _api.auth;
 
   /// How many events are waiting to be sent.
   int get queued => _queue.length;
 
-  /// Whether it has stopped for the rest of the run, because the data API
-  /// said Analytics (or Player accounts) is off for the game.
+  /// Whether it has stopped sending for the rest of the run, because the
+  /// data API said Analytics (or Player accounts) is off for the game, or
+  /// refused the build's API key.
   bool get stopped => _stopped;
 
   /// When it will send again after a 429; null when it isn't waiting.
@@ -291,7 +300,7 @@ class JustCloudAnalytics implements EngineService {
   }
 
   void _log(String name, Map<String, Object?> params) {
-    if (_stopped) return;
+    if (_dropping) return;
     _queue.add(
       _Event({
         'name': name,
@@ -324,7 +333,7 @@ class JustCloudAnalytics implements EngineService {
       } on StateError catch (e) {
         // No data API (or players API) address: nothing can be sent this
         // run.
-        _stopped = true;
+        _stopped = _dropping = true;
         _timer?.cancel();
         debugPrint('JustCloudAnalytics: ${e.message}');
         return;
@@ -364,10 +373,16 @@ class JustCloudAnalytics implements EngineService {
     error.value = e;
     debugPrint('JustCloudAnalytics: events not sent (${e.status}).');
     switch (e.status) {
+      case 403 when e.code == _apiKeyInvalidCode:
+        // The build has no key the game takes: nothing goes this run. A
+        // build with the right key, or the game no longer requiring keys,
+        // can send the queue on a later start.
+        _stopped = true;
+        _timer?.cancel();
       case 403 || 404:
         // Analytics (or Player accounts) is off, or the data API has no
         // events: not this run.
-        _stopped = true;
+        _stopped = _dropping = true;
         _timer?.cancel();
       case 429
           when e.code == _dailyLimitCode ||

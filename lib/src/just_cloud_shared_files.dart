@@ -162,7 +162,8 @@ class SharedFilesPage {
 /// file, 413 for a file over the quota or the 1,000 files, and 507 when the
 /// project's players' files together have reached 20 GB.
 class JustCloudSharedFiles {
-  /// [apiUrl] defaults to `JUST_CLOUD_DATA_API`.
+  /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
+  /// `JUST_CLOUD_DATA_API`. Calls send [auth]'s API key.
   JustCloudSharedFiles(
     JustCloudAuthProvider auth, {
     String? apiUrl,

@@ -9,8 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_game_services/just_game_services.dart';
 
-import 'config.dart' as config;
 import 'google/google.dart';
+import 'options.dart';
 import 'players_api.dart';
 import 'session_store.dart';
 
@@ -19,7 +19,8 @@ import 'session_store.dart';
 /// username and password. Each game has its own players.
 ///
 /// ```dart
-/// final players = JustCloudAuthProvider(game: 'dustline');
+/// JustCloud.initialize(DefaultJustCloudOptions.currentPlatform);
+/// final players = JustCloudAuthProvider();
 /// final engine = Engine(
 ///   config: EngineConfig(
 ///     services: [AuthManager()..registerProvider(players)],
@@ -35,20 +36,47 @@ import 'session_store.dart';
 /// methods of this class; they throw [PlayersException] with words a game
 /// can show.
 class JustCloudAuthProvider implements AuthProvider {
-  /// [game] is its name on Play (its subdomain). [apiUrl] and
-  /// [googleClientId] default to [config.playersApiUrl] and
-  /// [config.playersGoogleClientId]. Sessions are kept in [sessions]
+  /// [game] is its name on Play (its subdomain). It, [apiUrl],
+  /// [googleClientId] and [apiKey] default to `JustCloud.initialize`'s
+  /// options, then to the `--dart-define`s (`JUST_CLOUD_PLAYERS_API`,
+  /// `JUST_CLOUD_PLAYERS_GOOGLE_CLIENT_ID`, `JUST_CLOUD_API_KEY`); the
+  /// options' key only for the options' game. Without a game either way,
+  /// it throws a [StateError]. Sessions are kept in [sessions]
   /// (`shared_preferences` unless given).
   JustCloudAuthProvider({
-    required this.game,
+    String? game,
     String? apiUrl,
     String? googleClientId,
+    String? apiKey,
     SessionStore? sessions,
     http.Client? client,
     GoogleSignIn? google,
     DateTime Function()? now,
-  }) : apiUrl = apiUrl ?? config.playersApiUrl,
-       googleClientId = googleClientId ?? config.playersGoogleClientId,
+  }) : this._(
+         gameOr(game, 'JustCloudAuthProvider'),
+         apiUrl: apiUrl,
+         googleClientId: googleClientId,
+         apiKey: apiKey,
+         sessions: sessions,
+         client: client,
+         google: google,
+         now: now,
+       );
+
+  JustCloudAuthProvider._(
+    this.game, {
+    required String? apiUrl,
+    required String? googleClientId,
+    required String? apiKey,
+    required SessionStore? sessions,
+    required http.Client? client,
+    required GoogleSignIn? google,
+    required DateTime Function()? now,
+  }) : apiUrl = apiUrl ?? defaultPlayersApi(),
+       googleClientId = googleClientId ?? defaultGoogleClientId(),
+       apiKey = apiKey == null
+           ? defaultApiKey(game)
+           : (apiKey.isEmpty ? null : apiKey),
        _sessions = sessions ?? SharedPreferencesSessionStore(),
        _client = client,
        _ownsClient = client == null,
@@ -58,6 +86,11 @@ class JustCloudAuthProvider implements AuthProvider {
   final String game;
   final String apiUrl;
   final String googleClientId;
+
+  /// The app's API key, which every call to the players API, and the data
+  /// API's classes made with this provider, send; null for none. Not a
+  /// secret: it ships in the game.
+  final String? apiKey;
   final SessionStore _sessions;
   final bool _ownsClient;
   final DateTime Function() _now;
@@ -90,6 +123,7 @@ class JustCloudAuthProvider implements AuthProvider {
       baseUrl: Uri.parse(apiUrl),
       game: game,
       client: _client ??= http.Client(),
+      apiKey: apiKey,
     );
   }
 
@@ -250,11 +284,12 @@ class JustCloudAuthProvider implements AuthProvider {
   /// Deletes the player, their ways of signing in and their sessions, for
   /// good, with their cloud data, scores and files. (Stores require games
   /// with accounts to offer this.) It goes with the session kept on this
-  /// device, so it works with no access token, and while the game has
-  /// player accounts off. If it's cut short, a [PlayersException] with
-  /// status 503 says so: the player is still signed in, and calling it
-  /// again finishes. A session that has ended is a 401, and the player is
-  /// signed out here: they sign in again to delete it.
+  /// device, so it works with no access token, while the game has player
+  /// accounts off, and without an API key the game takes. If it's cut
+  /// short, a [PlayersException] with status 503 says so: the player is
+  /// still signed in, and calling it again finishes. A session that has
+  /// ended is a 401, and the player is signed out here: they sign in again
+  /// to delete it.
   Future<void> deleteAccount() async {
     final kept = await _kept();
     if (kept == null) {

@@ -192,8 +192,9 @@ typedef _Record = ({String player, int version, ServicesState base});
 /// The cloud copy is as trustworthy as the device it came from: it backs
 /// progress up and carries it between devices, and is not an economy.
 class JustCloudSync implements EngineService {
-  /// [apiUrl] defaults to `JUST_CLOUD_DATA_API`. What the device remembers
-  /// is kept in [store] (`shared_preferences` unless given).
+  /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
+  /// `JUST_CLOUD_DATA_API`. What the device remembers is kept in [store]
+  /// (`shared_preferences` unless given).
   JustCloudSync(
     this.auth, {
     String? apiUrl,

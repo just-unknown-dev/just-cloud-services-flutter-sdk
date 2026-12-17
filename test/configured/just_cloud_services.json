@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "game": "skyline-sprint",
+  "playersApi": "https://players.example.on.aws/",
+  "dataApi": "https://data.example.on.aws/",
+  "playersGoogleClientId": "1234-abc.apps.googleusercontent.com",
+  "apps": [
+    {
+      "appId": "skyline-sprint:android:7f3k2m9q1x",
+      "platform": "android",
+      "nickname": "Skyline Sprint",
+      "package": "com.example.skylinesprint",
+      "apiKey": "jcs_4Kq9xT2mVb7Lw3Np8Rz5Hc6Jd1Fg0YsA"
+    },
+    {
+      "appId": "skyline-sprint:android:b2n8v4c6x0",
+      "platform": "android",
+      "nickname": "Skyline Sprint (beta)",
+      "package": "com.example.skylinesprint.beta",
+      "apiKey": "jcs_7Tg3Hy8Uj2Ki9Ol4Pz6Xc1Vb5Nm0QaBc"
+    },
+    {
+      "appId": "skyline-sprint:ios:q8c2v6n4zp",
+      "platform": "ios",
+      "nickname": "Skyline Sprint",
+      "bundle": "com.example.skylinesprint",
+      "apiKey": "jcs_9Wn2Bv5Xc8Mz1Lq4Kt7Rp3Hs6Dj0GfHk"
+    },
+    {
+      "appId": "skyline-sprint:web:m3x9k2b7wd",
+      "platform": "web",
+      "nickname": "Skyline Sprint on the web",
+      "apiKey": "jcs_2Hf7Jk0Lp5Qr8Ts1Vw4Xy6Zb3Cd9NmRt"
+    }
+  ]
+}

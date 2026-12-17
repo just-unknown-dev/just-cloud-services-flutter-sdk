@@ -6,6 +6,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'app_identity.dart';
+
 /// How a player signs in.
 enum SignInMethod { anonymous, google, username }
 
@@ -108,18 +110,25 @@ class PlayersException implements Exception {
   const PlayersException(this.status, this.errors, {this.code});
 
   /// The HTTP status: 401 a sign-in that's over or wrong, 403 not allowed
-  /// (player accounts off), 409 taken, 429 too many tries. Null when the
-  /// server wasn't reached, or the answer came from Google or the device.
+  /// (player accounts off, or no API key the game takes), 409 taken, 429
+  /// too many tries. Null when the server wasn't reached, or the answer came
+  /// from Google or the device.
   final int? status;
 
   final List<String> errors;
 
   /// What the refusal is, for code to tell apart refusals with the same
-  /// [status]: `accounts-off`, `service-off`, `player-deleted`,
-  /// `too-many-requests`, `events-daily-limit`, `too-soon`,
-  /// `sign-up-limit`, `locked`, `taken`, `banned`, `board-closed`,
-  /// `over-quota` or `project-files-full`. Null for any other refusal, and
-  /// when the SDK refused by itself. Unlike [errors], a code never changes.
+  /// [status]: `accounts-off`, `service-off`, `api-key-invalid`,
+  /// `player-deleted`, `too-many-requests`, `events-daily-limit`,
+  /// `too-soon`, `sign-up-limit`, `locked`, `taken`, `banned`,
+  /// `board-closed`, `over-quota` or `project-files-full`. Null for any
+  /// other refusal, and when the SDK refused by itself. Unlike [errors], a
+  /// code never changes.
+  ///
+  /// `api-key-invalid` (403) means the project requires API keys, and the
+  /// build has none, another project's, or another app's: rebuild it with
+  /// the config from the dashboard. It's never tried again by itself, and a
+  /// session it refuses stays on the device.
   final String? code;
 
   String get message => errors.join(' ');
@@ -133,12 +142,14 @@ class PlayersException implements Exception {
 /// or more apart; except a Google sign-in or link, whose token works once,
 /// and a password change, whose tries are counted.
 class PlayersApi {
-  /// [baseUrl] is the players function's URL. [wait] stands in for the
-  /// pause between tries, in tests.
+  /// [baseUrl] is the players function's URL. With [apiKey], every call
+  /// sends it, with the app's package and certificate (Android) or bundle
+  /// (iOS, macOS). [wait] stands in for the pause between tries, in tests.
   PlayersApi({
     required Uri baseUrl,
     required this.game,
     required this.client,
+    this.apiKey,
     Future<void> Function(Duration)? wait,
   }) : baseUrl = baseUrl.path.endsWith('/')
            ? baseUrl
@@ -148,6 +159,9 @@ class PlayersApi {
   final Uri baseUrl;
   final String game;
   final http.Client client;
+
+  /// The app's API key; null for none.
+  final String? apiKey;
   final Future<void> Function(Duration) _wait;
 
   /// The most tries a busy service gets.
@@ -291,7 +305,7 @@ class PlayersApi {
     final request = http.Request(
       method,
       baseUrl.resolve('v1/${Uri.encodeComponent(game)}/$path'),
-    );
+    )..headers.addAll(await keyHeaders(apiKey));
     if (accessToken != null) {
       request.headers['authorization'] = 'Bearer $accessToken';
     }

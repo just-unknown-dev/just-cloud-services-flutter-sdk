@@ -61,7 +61,8 @@ class CloudValue {
 /// to change a key only if no other device has since; if one has, a
 /// [DataException] with status 409 says the [DataException.versions] now.
 class JustCloudData {
-  /// [apiUrl] defaults to `JUST_CLOUD_DATA_API`.
+  /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
+  /// `JUST_CLOUD_DATA_API`. Calls send [auth]'s API key.
   JustCloudData(
     JustCloudAuthProvider auth, {
     String? apiUrl,

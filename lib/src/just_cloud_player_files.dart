@@ -97,7 +97,8 @@ class FilesUsage {
 /// 1,000 files, and 507 when the project's players' files together have
 /// reached 20 GB (the developer lowers the quota, or deletes some).
 class JustCloudPlayerFiles {
-  /// [apiUrl] defaults to `JUST_CLOUD_DATA_API`.
+  /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
+  /// `JUST_CLOUD_DATA_API`. Calls send [auth]'s API key.
   JustCloudPlayerFiles(
     JustCloudAuthProvider auth, {
     String? apiUrl,

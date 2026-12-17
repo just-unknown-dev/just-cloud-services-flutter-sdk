@@ -9,9 +9,10 @@ game's own files, which need no sign-in.
 
 The designs are in just_cloud_services'
 [docs/design/player-accounts.md](../just_cloud_services/docs/design/player-accounts.md),
-[docs/design/cloud-data-leaderboards.md](../just_cloud_services/docs/design/cloud-data-leaderboards.md)
+[docs/design/cloud-data-leaderboards.md](../just_cloud_services/docs/design/cloud-data-leaderboards.md),
+[docs/design/storage-analytics.md](../just_cloud_services/docs/design/storage-analytics.md)
 and
-[docs/design/storage-analytics.md](../just_cloud_services/docs/design/storage-analytics.md).
+[docs/design/apps-app-check.md](../just_cloud_services/docs/design/apps-app-check.md).
 
 ## Before a game can sign players in
 
@@ -20,13 +21,80 @@ In the dashboard, the game has a project (its ID is the game's name, as in
 public docs, at `https://cloudservices.justunknown.com/docs/`, cover setting
 up each service.
 
+## Configure your game
+
+Each build of the game is one of its project's apps, with an API key that the
+players API and the data API ask for. The project's Owner adds the apps in the
+project's settings in the dashboard: an Android app's package and the SHA-256
+fingerprints of its signing certificates, an iOS or macOS app's bundle ID, a
+web app's addresses. Then:
+
+1. **Download config** in the project's settings, and put
+   `just_cloud_services.json` in the game's folder, beside its `pubspec.yaml`.
+2. In that folder, run:
+
+   ```text
+   dart run just_cloud_services_flutter_sdk:configure
+   ```
+
+   It writes `lib/just_cloud_options.dart`, with each platform's app. When a
+   platform has several apps (two Android packages, say), say which this game
+   is, with its app ID: `--android skyline-sprint:android:7f3k2m9q1x` (or
+   `--ios`, `--macos`, `--web`, `--windows`, `--linux`). `--config` and
+   `--out` read and write elsewhere; `--help` says more.
+3. As the game starts, before it makes anything of this package's:
+
+   ```dart
+   import 'just_cloud_options.dart';
+
+   void main() {
+     JustCloud.initialize(DefaultJustCloudOptions.currentPlatform);
+     runApp(const MyGame());
+   }
+   ```
+
+   Every class takes the game, the APIs' addresses, the Google client ID and
+   the API key from it, so `JustCloudAuthProvider()` and `JustCloudFiles()`
+   need no `game:`. On a platform the project has no app for,
+   `currentPlatform` throws an `UnsupportedError` that says so.
+
+The API key isn't a secret, as Firebase's aren't: it ships in every build, and
+anyone can take it out of one. It keeps out someone who knows only the
+project's ID, not someone with a copy of the build. Commit the config and
+`just_cloud_options.dart` with the game. When the project's apps change,
+download the config again and run `configure` again.
+
+Every call to the players API and the data API sends the key (`x-just-key`).
+Android builds send their package name and their signing certificate's
+SHA-256 fingerprint with it, and iOS and macOS builds their bundle ID, read
+from the running app with `package_info_plus`; web, Windows and Linux builds
+send the key alone (a browser sends its own `Origin`). So register an Android
+app's **SHA-256** fingerprints, not SHA-1: Play App Signing's key (in Play
+Console, under App integrity), and the upload or debug key for test builds.
+The file storage's signed addresses and Play's game files never get the key:
+they aren't the APIs'.
+
+When the project requires keys and the build has none, another project's, or
+one whose app doesn't match (its package, certificate or bundle), calls are a
+403 with the `code` `api-key-invalid`, and words that say what to fix. It's
+never tried again, and doesn't end the session kept on the device. Signing
+out and deleting the account need no key.
+
+To read the config at run time instead (from an asset, say),
+`JustCloudOptions.fromConfig(json)` gives the running platform's app, or the
+`appId` given. Without a config, `--dart-define=JUST_CLOUD_API_KEY=jcs_…` sets
+the key, beside the addresses' `--dart-define`s (see "Settings").
+
 ## Use
 
 ```dart
 import 'package:just_cloud_services_flutter_sdk/just_cloud_services_flutter_sdk.dart';
 import 'package:just_game_services/just_game_services.dart';
 
-final players = JustCloudAuthProvider(game: 'dustline');
+import 'just_cloud_options.dart';
+
+JustCloud.initialize(DefaultJustCloudOptions.currentPlatform);
+final players = JustCloudAuthProvider(); // or JustCloudAuthProvider(game: 'dustline')
 
 final engine = Engine(
   config: EngineConfig(
@@ -43,8 +111,8 @@ print(user?.uid); // the player ID
 `engine.auth.signIn()` reports failures as `null`. Call the provider itself to
 get the reason: its methods throw `PlayersException`, whose `message` is
 written for players. Refusals a game may handle differently carry a `code`
-too (`taken`, `locked`, `sign-up-limit`, `accounts-off` and others), which,
-unlike the words, never changes. `engine.auth.currentUser.displayName` is
+too (`taken`, `locked`, `sign-up-limit`, `accounts-off`, `api-key-invalid`
+and others), which, unlike the words, never changes. `engine.auth.currentUser.displayName` is
 "Player" and the start of the ID ("Player ABC234"), never the username:
 `JustCloudNames` has the name the player chose.
 
@@ -91,17 +159,21 @@ the game waits. The game takes only the answer to its own sign-in there.
 
 ### Settings
 
-The players API's address and the players' Google client ID are given at
-build time, or to the constructor:
+Without a config, the players API's address, the players' Google client ID
+and the API key are given at build time, or to the constructor:
 
 ```text
 flutter run --dart-define=JUST_CLOUD_PLAYERS_API=https://…/ \
-            --dart-define=JUST_CLOUD_PLAYERS_GOOGLE_CLIENT_ID=….apps.googleusercontent.com
+            --dart-define=JUST_CLOUD_PLAYERS_GOOGLE_CLIENT_ID=….apps.googleusercontent.com \
+            --dart-define=JUST_CLOUD_API_KEY=jcs_…
 ```
 
 ```dart
-JustCloudAuthProvider(game: 'dustline', apiUrl: '…', googleClientId: '…');
+JustCloudAuthProvider(game: 'dustline', apiUrl: '…', googleClientId: '…', apiKey: 'jcs_…');
 ```
+
+What a class is given comes first, then `JustCloud.initialize`'s options, then
+the `--dart-define`s. The options' key goes only to their own game.
 
 The session is kept with `shared_preferences`; on the web, in the game's own
 site's storage. Pass your own `SessionStore` (secure storage, say) to keep it
@@ -109,8 +181,10 @@ elsewhere.
 
 ## Cloud data, names and leaderboards
 
-These call the data API with the signed-in player's access token: sign in
-first. Give its address at build time, or to each class:
+These call the data API with the signed-in player's access token, and the
+provider's API key: sign in first. Its address comes from
+`JustCloud.initialize`'s options; without them, give it at build time, or to
+each class:
 
 ```text
 flutter run --dart-define=JUST_CLOUD_DATA_API=https://…/

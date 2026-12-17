@@ -31,6 +31,10 @@ class FakeData {
   /// "METHOD path?query", call by call.
   final calls = <String>[];
 
+  /// Each call's headers, in the order of [calls]. The game's API keys are
+  /// [players]' ([FakePlayers.keys]).
+  final headers = <Map<String, String>>[];
+
   /// The next calls are answered with these statuses, in turn.
   final failNext = <int>[];
 
@@ -128,6 +132,7 @@ class FakeData {
     final call =
         '${req.method} $rest${req.url.hasQuery ? '?${req.url.query}' : ''}';
     calls.add(call);
+    headers.add(Map.of(req.headers));
     onCall?.call(call);
     if (failNext.isNotEmpty) {
       final status = failNext.removeAt(0);
@@ -139,6 +144,7 @@ class FakeData {
       final (status, message) = failNextWith.removeAt(0);
       return _error(status, message);
     }
+    if (keyRefusal(req, players) case final refused?) return refused;
     final bearer = req.headers['authorization']?.replaceFirst('Bearer ', '');
     final me = bearer == null ? null : players.access[bearer];
     if (me == null) return _error(401, 'Your sign-in has expired.');

@@ -8,14 +8,16 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import 'config.dart' as config;
+import 'app_identity.dart';
 import 'just_cloud_auth_provider.dart';
+import 'options.dart';
 import 'players_api.dart';
 
 /// Why a data call didn't work. A [PlayersException], so one `catch` takes
 /// both: the status is 400 for something the server won't take, 401 for a
 /// sign-in that's over (sign in again), 403 when the game has no player
-/// accounts or the service is off, 404 for no such board, player or file,
+/// accounts, the service is off, or the build has no API key the game
+/// takes (`api-key-invalid`), 404 for no such board, player or file,
 /// 409 for a conflict, 413 for too much data, 429 for a limit (its message
 /// says how long to wait), 503 when the service stayed busy, 507 when the
 /// project's player files are full, and null when it couldn't be reached.
@@ -35,18 +37,20 @@ class DataException extends PlayersException {
   final Map<String, int> versions;
 }
 
-/// Calls the data API for [auth]'s game, as its signed-in player. A token
-/// the API refuses is renewed once; a busy service (503) is tried again a
-/// few times, a second or more apart.
+/// Calls the data API for [auth]'s game, as its signed-in player, with
+/// [auth]'s API key. A token the API refuses (401) is renewed once; a busy
+/// service (503) is tried again a few times, a second or more apart. Any
+/// other refusal, an API key's 403 included, comes back as it is.
 class DataApi {
-  /// [apiUrl] defaults to [config.dataApiUrl]. [wait] stands in for the
-  /// pause between tries, in tests.
+  /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
+  /// `JUST_CLOUD_DATA_API`. [wait] stands in for the pause between tries,
+  /// in tests.
   DataApi(
     this.auth, {
     String? apiUrl,
     http.Client? client,
     Future<void> Function(Duration)? wait,
-  }) : apiUrl = apiUrl ?? config.dataApiUrl,
+  }) : apiUrl = apiUrl ?? defaultDataApi(),
        _client = client,
        _ownsClient = client == null,
        _wait = wait ?? Future<void>.delayed;
@@ -109,7 +113,8 @@ class DataApi {
 
   /// Sends [request] (made afresh for each try) to an address a call gave:
   /// a signed upload to the file storage, or a signed download from it.
-  /// Those carry their own signature, not the player's token. A busy
+  /// Those carry their own signature, not the player's token, nor the API
+  /// key: they're the file storage's addresses, not the API's. A busy
   /// storage (500 or 503) is tried again a few times, a second or more
   /// apart; any other answer comes back as it is. Throws [DataException]
   /// when the storage can't be reached within [timeout].
@@ -153,6 +158,7 @@ class DataApi {
     Object? body,
   ) async {
     final request = http.Request(method, url)
+      ..headers.addAll(await keyHeaders(auth.apiKey))
       ..headers['authorization'] = 'Bearer $token';
     if (body != null) {
       request.headers['content-type'] = 'application/json';

@@ -29,7 +29,8 @@ class PlayerName {
 /// game's developer can reset one. It changes at most once a minute; the
 /// player's scores in each board's current period take the new name.
 class JustCloudNames {
-  /// [apiUrl] defaults to `JUST_CLOUD_DATA_API`.
+  /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
+  /// `JUST_CLOUD_DATA_API`. Calls send [auth]'s API key.
   JustCloudNames(
     JustCloudAuthProvider auth, {
     String? apiUrl,

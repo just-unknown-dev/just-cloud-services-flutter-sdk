@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 
 import 'config.dart' as config;
 import 'data_api.dart';
+import 'options.dart';
 import 'storage.dart';
 
 /// A game file, as the game's `files.json` lists it.
@@ -61,25 +62,28 @@ class GameFile {
 /// ```
 ///
 /// They're served from `https://{game}.play.justunknown.com/files/{path}`,
-/// listed in `/files.json` there. Both can be up to a minute old after the
-/// developer changes them. [download] keeps the bytes in memory by the
-/// file's etag, so a file that hasn't changed is downloaded once a run; it
-/// downloads a file even when the list can't be read.
+/// listed in `/files.json` there, with no API key: Play's addresses aren't
+/// the APIs'. Both can be up to a minute old after the developer changes
+/// them. [download] keeps the bytes in memory by the file's etag, so a file
+/// that hasn't changed is downloaded once a run; it downloads a file even
+/// when the list can't be read.
 ///
 /// Calls throw [DataException]: 404 when there's no such file, or when the
 /// game has no Storage (or no files yet); 400 for a path that can't be a
 /// file's; null when the files couldn't be reached.
 class JustCloudFiles {
-  /// [game] is its name on Play (its subdomain). [root] is Play's host.
-  /// Up to [maxCachedBytes] of downloads are kept in memory, the most
-  /// recently used first.
+  /// [game] is its name on Play (its subdomain), `JustCloud.initialize`'s
+  /// unless given; without either, it throws a [StateError]. [root] is
+  /// Play's host. Up to [maxCachedBytes] of downloads are kept in memory,
+  /// the most recently used first.
   JustCloudFiles({
-    required this.game,
+    String? game,
     this.root = config.playRoot,
     this.maxCachedBytes = 32 * 1024 * 1024,
     http.Client? client,
     DateTime Function()? now,
-  }) : _client = client,
+  }) : game = gameOr(game, 'JustCloudFiles'),
+       _client = client,
        _ownsClient = client == null,
        _now = now ?? DateTime.now;
 

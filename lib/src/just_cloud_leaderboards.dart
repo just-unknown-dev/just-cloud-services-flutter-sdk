@@ -202,7 +202,8 @@ class SubmittedScore {
 /// return. Calls throw [DataException]; the manager reports what its own
 /// calls throw.
 class JustCloudLeaderboardProvider implements LeaderboardProvider {
-  /// [apiUrl] defaults to `JUST_CLOUD_DATA_API`.
+  /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
+  /// `JUST_CLOUD_DATA_API`. Calls send [auth]'s API key.
   JustCloudLeaderboardProvider(
     JustCloudAuthProvider auth, {
     String? apiUrl,
