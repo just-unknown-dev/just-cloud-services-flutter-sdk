@@ -34,6 +34,15 @@ const playersGoogleClientId = String.fromEnvironment(
 /// take its place. It isn't a secret: it ships in the game.
 const apiKey = String.fromEnvironment('JUST_CLOUD_API_KEY');
 
+/// The environment the game is built for, as
+/// `--dart-define=JUST_CLOUD_ENV=dev` names it (docs/design/environments.md,
+/// "Choosing an environment in a game"); empty without it.
+/// `DefaultJustCloudOptions.currentPlatform`, in the file `configure`
+/// writes, takes that environment's options: production's when it's empty,
+/// or the only environment the file has when it has no production. The
+/// options say which it took (`JustCloudOptions.environment`).
+const cloudEnvironment = String.fromEnvironment('JUST_CLOUD_ENV');
+
 /// Play's host: each game is at `https://{game}.{playRoot}/`, and its game
 /// files at `/files/{path}` there, listed in `/files.json`
 /// (docs/design/storage-analytics.md, "Game files").

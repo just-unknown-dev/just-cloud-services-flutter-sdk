@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:just_cloud_services_flutter_sdk/just_cloud_services_flutter_sdk.dart';
 import 'package:just_cloud_services_flutter_sdk/src/app_identity.dart';
+import 'package:just_cloud_services_flutter_sdk/src/config_file.dart';
 
 import 'fake_players.dart';
 
@@ -255,6 +256,208 @@ void main() {
             'message',
             contains('The config\'s "apps" is "none", not a list.'),
           ),
+        ),
+      );
+    });
+  });
+
+  group('environments', () {
+    /// The fixture's dev environment: two Android apps, one web.
+    Map<String, dynamic> dev() =>
+        jsonDecode(
+              File(
+                'test/configured/just_cloud_services.dev.json',
+              ).readAsStringSync(),
+            )
+            as Map<String, dynamic>;
+
+    test('JustCloudOptions: production unless given, and in equality', () {
+      const production = JustCloudOptions(game: 'dustline', apiKey: _key);
+      expect(production.environment, 'production');
+      expect(
+        production,
+        const JustCloudOptions(
+          game: 'dustline',
+          environment: 'production',
+          apiKey: _key,
+        ),
+      );
+      const dev = JustCloudOptions(
+        game: 'dustline',
+        environment: 'dev',
+        apiKey: _key,
+      );
+      expect(dev, isNot(production));
+      expect(
+        dev,
+        const JustCloudOptions(
+          game: 'dustline',
+          environment: 'dev',
+          apiKey: _key,
+        ),
+      );
+      expect(
+        dev.hashCode,
+        const JustCloudOptions(
+          game: 'dustline',
+          environment: 'dev',
+          apiKey: _key,
+        ).hashCode,
+      );
+      expect(
+        const JustCloudOptions(
+          game: 'dustline--dev',
+          environment: 'dev',
+          appId: 'x',
+        ).toString(),
+        'JustCloudOptions(game: dustline--dev, environment: dev, appId: x)',
+      );
+      expect(production.toString(), 'JustCloudOptions(game: dustline)');
+    });
+
+    test('fromConfig: the environment\'s game, and its name', () {
+      final options = JustCloudOptions.fromConfig(
+        dev(),
+        appId: 'skyline-sprint--dev:android:d3v8k2m9q1',
+      );
+      expect(
+        options,
+        const JustCloudOptions(
+          game: 'skyline-sprint--dev',
+          environment: 'dev',
+          playersApi: 'https://players.example.on.aws/',
+          dataApi: 'https://data.example.on.aws/',
+          playersGoogleClientId: '1234-abc.apps.googleusercontent.com',
+          appId: 'skyline-sprint--dev:android:d3v8k2m9q1',
+          apiKey: 'jcs_Dev0Dev1Dev2Dev3Dev4Dev5Dev6Dev7',
+        ),
+      );
+      // Without "environment" (a config from before environments), and
+      // with it: production.
+      expect(
+        JustCloudOptions.fromConfig(_config(), appId: _ios).environment,
+        'production',
+      );
+      expect(
+        JustCloudOptions.fromConfig(
+          _config()
+            ..['project'] = 'skyline-sprint'
+            ..['environment'] = 'production',
+          appId: _ios,
+        ),
+        JustCloudOptions.fromConfig(_config(), appId: _ios),
+      );
+    });
+
+    test('ConfigFile: project and environment, read or implied', () {
+      final production = ConfigFile.fromJson(_config());
+      expect(production.project, 'skyline-sprint');
+      expect(production.environment, 'production');
+      expect(production.isProduction, isTrue);
+      final file = ConfigFile.fromJson(dev());
+      expect(file.game, 'skyline-sprint--dev');
+      expect(file.project, 'skyline-sprint');
+      expect(file.environment, 'dev');
+      expect(file.isProduction, isFalse);
+      expect(ConfigFile.fileNameFor('production'), 'just_cloud_services.json');
+      expect(ConfigFile.fileNameFor('dev'), 'just_cloud_services.dev.json');
+      // The longest game ID there can be: 40 characters, with "--".
+      final long = ConfigFile.fromJson({
+        ...dev(),
+        'project': 'a' * 26,
+        'environment': 'abcdefghijkl',
+        'game': '${'a' * 26}--abcdefghijkl',
+        'apps': [
+          {
+            'appId': '${'a' * 26}--abcdefghijkl:web:a1b2c3d4e5',
+            'platform': 'web',
+            'apiKey': _key,
+          },
+        ],
+      });
+      expect(long.game.length, 40);
+      expect(isEnvironmentName('production'), isTrue);
+      expect(isEnvironmentName('qa'), isTrue);
+      for (final name in ['q', 'Dev', '2dev', 'dev-1', 'abcdefghijklm', '']) {
+        expect(isEnvironmentName(name), isFalse, reason: name);
+      }
+    });
+
+    test('ConfigFile: an environment or project that can\'t be', () {
+      expect(
+        () => ConfigFile.fromJson(dev()..['environment'] = 'Dev 1'),
+        _formatError(
+          'The config has a problem: The config\'s "environment" is "Dev 1": '
+          'production, or 2 to 12 lowercase letters and digits, starting '
+          'with a letter.',
+        ),
+      );
+      expect(
+        () => ConfigFile.fromJson(dev()..['environment'] = 7),
+        _formatError(
+          'The config has a problem: The config\'s "environment" is 7, not '
+          'text.',
+        ),
+      );
+      expect(
+        () => ConfigFile.fromJson(dev()..['project'] = 'Skyline Sprint'),
+        _formatError(
+          'The config has a problem: The config\'s "project" is "Skyline '
+          'Sprint": a project ID is 3 to 40 lowercase letters, digits and '
+          '"-", starting with a letter or digit.',
+        ),
+      );
+      expect(
+        () => ConfigFile.fromJson(dev()..remove('project')),
+        _formatError(
+          'The config has a problem: The config is for the environment '
+          '"dev", and has no "project": download it again.',
+        ),
+      );
+    });
+
+    test('ConfigFile: a game that isn\'t its environment\'s', () {
+      // Production's game is its project.
+      expect(
+        () => ConfigFile.fromJson(_config()..['project'] = 'dustline'),
+        _formatError(
+          'The config has a problem: The config\'s "game" is '
+          '"skyline-sprint", not "dustline": production\'s game is its '
+          'project\'s ID.',
+        ),
+      );
+      // Another's is {project}--{environment}.
+      expect(
+        () => ConfigFile.fromJson(dev()..['environment'] = 'uat'),
+        _formatError(
+          'The config has a problem: The config\'s "game" is '
+          '"skyline-sprint--dev", not "skyline-sprint--uat": an '
+          'environment\'s game is its project\'s ID, "--" and its name.',
+        ),
+      );
+      // A dev config without "environment" is production's: it isn't.
+      expect(
+        () => ConfigFile.fromJson(dev()..remove('environment')),
+        _formatError(
+          'The config has a problem: The config\'s "game" is '
+          '"skyline-sprint--dev", not "skyline-sprint": production\'s game '
+          'is its project\'s ID.',
+        ),
+      );
+      // Too long for the 40 characters of a game ID: the game says so.
+      final long = '${'a' * 30}--abcdefghijkl';
+      expect(
+        () => ConfigFile.fromJson({
+          ...dev(),
+          'project': 'a' * 30,
+          'environment': 'abcdefghijkl',
+          'game': long,
+          'apps': <Object>[],
+        }),
+        _formatError(
+          'The config has a problem: The config\'s "game" is "$long": a '
+          'project ID is 3 to 40 lowercase letters, digits and "-", starting '
+          'with a letter or digit.',
         ),
       );
     });

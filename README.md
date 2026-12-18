@@ -10,9 +10,10 @@ game's own files, which need no sign-in.
 The designs are in just_cloud_services'
 [docs/design/player-accounts.md](../just_cloud_services/docs/design/player-accounts.md),
 [docs/design/cloud-data-leaderboards.md](../just_cloud_services/docs/design/cloud-data-leaderboards.md),
-[docs/design/storage-analytics.md](../just_cloud_services/docs/design/storage-analytics.md)
+[docs/design/storage-analytics.md](../just_cloud_services/docs/design/storage-analytics.md),
+[docs/design/apps-app-check.md](../just_cloud_services/docs/design/apps-app-check.md)
 and
-[docs/design/apps-app-check.md](../just_cloud_services/docs/design/apps-app-check.md).
+[docs/design/environments.md](../just_cloud_services/docs/design/environments.md).
 
 ## Before a game can sign players in
 
@@ -30,7 +31,9 @@ fingerprints of its signing certificates, an iOS or macOS app's bundle ID, a
 web app's addresses. Then:
 
 1. **Download config** in the project's settings, and put
-   `just_cloud_services.json` in the game's folder, beside its `pubspec.yaml`.
+   `just_cloud_services.json` in the game's folder, beside its `pubspec.yaml`
+   (and each other environment's config you build with, such as
+   `just_cloud_services.dev.json`: see "Environments").
 2. In that folder, run:
 
    ```text
@@ -84,6 +87,64 @@ To read the config at run time instead (from an asset, say),
 `JustCloudOptions.fromConfig(json)` gives the running platform's app, or the
 `appId` given. Without a config, `--dart-define=JUST_CLOUD_API_KEY=jcs_…` sets
 the key, beside the addresses' `--dart-define`s (see "Settings").
+
+### Environments
+
+A project has production and up to four more environments its team names,
+such as `dev` and `uat`. Each is its own game, `{project}--{name}`
+(`skyline-sprint--dev`), with its own players, data, files, analytics, apps and
+API keys, so a dev build never reaches production's players or data, and the
+device keeps each one's session, queued events and sync state apart. Each has
+its own config: with the environment chosen in the dashboard, **Download
+config** gives `just_cloud_services.dev.json`; production's is still
+`just_cloud_services.json`.
+
+Put every config you build with beside `pubspec.yaml`, and run `configure` as
+before. It reads `just_cloud_services.json` and every
+`just_cloud_services.*.json` there (or only the `--config`s given: give it once
+for each), checks they're all one project's with no environment twice, and
+writes one `lib/just_cloud_options.dart`:
+
+- `DefaultJustCloudOptions.currentPlatform` takes the environment the build
+  names with `--dart-define=JUST_CLOUD_ENV=dev`, and production without it.
+  With no production config and no define, it takes the only environment
+  there is, or throws an `UnsupportedError` naming those there are. A
+  `JUST_CLOUD_ENV` it has no config for throws too: a dev build never falls
+  back to production.
+- `DefaultJustCloudOptions.forEnvironment('uat')` gives an environment's
+  options for the platform the game runs on, and
+  `DefaultJustCloudOptions.environments` the environments it has.
+- Production's apps are `DefaultJustCloudOptions.android` and the others, as
+  with one config; another environment's are `devAndroid`, `uatIos` and so on.
+- `JustCloudOptions.environment` says which the options are for (`production`
+  unless the config names another), for a debug overlay, say.
+
+```text
+flutter run                                    # production
+flutter run --dart-define=JUST_CLOUD_ENV=dev   # dev
+```
+
+Each environment has its own apps, so `--android` and the others choose an
+app in each. An app ID starts with its environment's game, so the option says
+which environment it's for: give it once for each environment with several
+apps on that platform.
+
+```text
+dart run just_cloud_services_flutter_sdk:configure \
+  --android skyline-sprint:android:7f3k2m9q1x \
+  --android skyline-sprint--dev:android:d3v8k2m9q1
+```
+
+With Flutter flavors, build each flavor with its environment:
+
+```text
+flutter run --flavor dev --dart-define=JUST_CLOUD_ENV=dev
+flutter build appbundle --flavor production
+```
+
+A flavor with its own package or bundle ID (`com.example.skylinesprint.dev`)
+is an app of its environment: add it to that environment in the dashboard,
+and download its config again.
 
 ## Use
 
@@ -174,6 +235,11 @@ JustCloudAuthProvider(game: 'dustline', apiUrl: '…', googleClientId: '…', ap
 
 What a class is given comes first, then `JustCloud.initialize`'s options, then
 the `--dart-define`s. The options' key goes only to their own game.
+
+`--dart-define=JUST_CLOUD_ENV=dev` chooses the environment in
+`just_cloud_options.dart` (see "Environments"). The game can read it as
+`cloudEnvironment`, empty without it; `JustCloudOptions.environment` says
+which environment's options it took.
 
 The session is kept with `shared_preferences`; on the web, in the game's own
 site's storage. Pass your own `SessionStore` (secure storage, say) to keep it

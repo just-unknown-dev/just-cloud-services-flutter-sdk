@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "project": "skyline-sprint",
+  "environment": "dev",
+  "game": "skyline-sprint--dev",
+  "playersApi": "https://players.example.on.aws/",
+  "dataApi": "https://data.example.on.aws/",
+  "playersGoogleClientId": "1234-abc.apps.googleusercontent.com",
+  "apps": [
+    {
+      "appId": "skyline-sprint--dev:android:d3v8k2m9q1",
+      "platform": "android",
+      "nickname": "Skyline Sprint (dev)",
+      "package": "com.example.skylinesprint.dev",
+      "apiKey": "jcs_Dev0Dev1Dev2Dev3Dev4Dev5Dev6Dev7"
+    },
+    {
+      "appId": "skyline-sprint--dev:android:d3vb2n8v4c",
+      "platform": "android",
+      "nickname": "Skyline Sprint (dev, beta)",
+      "package": "com.example.skylinesprint.devbeta",
+      "apiKey": "jcs_DvB0DvB1DvB2DvB3DvB4DvB5DvB6DvB7"
+    },
+    {
+      "appId": "skyline-sprint--dev:web:d3vm3x9k2b",
+      "platform": "web",
+      "nickname": "Skyline Sprint on the web (dev)",
+      "apiKey": "jcs_DvW0DvW1DvW2DvW3DvW4DvW5DvW6DvW7"
+    }
+  ]
+}

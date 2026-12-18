@@ -18,9 +18,39 @@ import 'package:just_cloud_services_flutter_sdk/just_cloud_services_flutter_sdk.
 /// Nothing here is secret: the API keys ship in the game, and
 /// only say which of its apps is calling.
 abstract final class DefaultJustCloudOptions {
-  /// The options for the platform the game runs on. Throws an
-  /// [UnsupportedError] on one the project has no app for.
+  /// The environments it has options for.
+  static const List<String> environments = ['production'];
+
+  /// The options for the platform the game runs on, in the environment
+  /// it's built for: the one `--dart-define=JUST_CLOUD_ENV=…` names,
+  /// or production without it. Throws an [UnsupportedError] for an
+  /// environment or a platform it has no options for.
   static JustCloudOptions get currentPlatform {
+    const chosen = String.fromEnvironment('JUST_CLOUD_ENV');
+    return forEnvironment(chosen.isEmpty ? 'production' : chosen);
+  }
+
+  /// The options for the platform the game runs on, in the environment
+  /// [name], one of [environments]. Throws an [UnsupportedError] for
+  /// another, or for a platform the environment has no app for.
+  static JustCloudOptions forEnvironment(String name) {
+    switch (name) {
+      case 'production':
+        return _production;
+      default:
+        throw UnsupportedError(
+          'skyline-sprint has no options here for "$name", only for '
+          'production: download '
+          'just_cloud_services.$name.json from the project\'s settings in '
+          'the dashboard, with $name chosen, and run '
+          '`dart run just_cloud_services_flutter_sdk:configure`.',
+        );
+    }
+  }
+
+  /// The options for the platform the game runs on, in production. Throws
+  /// an [UnsupportedError] on one it has no app for.
+  static JustCloudOptions get _production {
     if (kIsWeb) {
       throw UnsupportedError(
         'skyline-sprint has no web app in '

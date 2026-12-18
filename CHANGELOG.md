@@ -2,7 +2,7 @@
 
 ## 1.1.0
 
-Apps, the config file and API keys.
+Apps, the config file, API keys and environments.
 
 - `JustCloudOptions`: the game, the players and data APIs' addresses, the
   players' Google client ID, and the app's ID and API key, from the
@@ -28,6 +28,28 @@ Apps, the config file and API keys.
   no session; `JustCloudAnalytics` stops sending for the run but keeps
   queueing events.
 - Depends on `package_info_plus`.
+- Environments: a project's production and up to four more (`dev`, `uat`),
+  each its own game `{project}--{name}` with its own config,
+  `just_cloud_services.{name}.json`. The config reader takes its new
+  `project` and `environment` fields (no `environment`: production) and
+  checks the game is the environment's. `JustCloudOptions.environment` says
+  which it is (`production` by default), and counts in equality.
+- `configure` reads every `just_cloud_services.json` and
+  `just_cloud_services.*.json` beside `pubspec.yaml`, or each `--config`
+  given (as many as wanted), refuses configs of more than one project or two
+  of one environment, and writes them all in one `just_cloud_options.dart`.
+  `DefaultJustCloudOptions.currentPlatform` takes the environment
+  `--dart-define=JUST_CLOUD_ENV=dev` names, production without it (or the
+  only environment when there's no production config), and throws an
+  `UnsupportedError` naming those it has for any other.
+  `DefaultJustCloudOptions.forEnvironment(name)` and `.environments` are
+  new; another environment's apps are `devAndroid`, `uatIos` and so on.
+  `--android` and the others take an app ID once for each environment, the
+  app ID saying which. `cloudEnvironment` is the `JUST_CLOUD_ENV` define.
+- With one production config, `just_cloud_options.dart` keeps every app's
+  options as they were, and `currentPlatform` now goes through
+  `forEnvironment`, so that a build for another environment never takes
+  production's.
 
 ## 1.0.0
 

@@ -1,8 +1,19 @@
 /// `just_cloud_services.json`, the config file a project's settings give in
-/// the dashboard (docs/design/apps-app-check.md, "The config file"): read,
-/// and checked. Pure Dart, with no Flutter, so that the `configure` command
-/// can read it too.
+/// the dashboard (docs/design/apps-app-check.md, "The config file"), and
+/// each environment's, `just_cloud_services.{env}.json`
+/// (docs/design/environments.md, "The config file"): read, and checked.
+/// Pure Dart, with no Flutter, so that the `configure` command can read it
+/// too.
 library;
+
+/// The environment every project has, whose game is the project itself.
+const productionEnvironment = 'production';
+
+/// Whether [name] is an environment's name: [productionEnvironment], or 2 to
+/// 12 lowercase letters and digits, starting with a letter, as a team names
+/// the others.
+bool isEnvironmentName(String name) =>
+    name == productionEnvironment || _environment.hasMatch(name);
 
 /// A platform a game's app is built for, as the config names it.
 enum JustCloudPlatform {
@@ -53,8 +64,9 @@ class ConfigApp {
   String get label => [nickname, ?package, ?bundle].join(', ');
 }
 
-/// A project's config file, checked: everything the SDK needs is there and
-/// well formed. Fields it doesn't know are skipped, for later versions of
+/// A project's config file for one of its environments, checked:
+/// everything the SDK needs is there and well formed, and its game is its
+/// environment's. Fields it doesn't know are skipped, for later versions of
 /// the dashboard to add.
 class ConfigFile {
   const ConfigFile({
@@ -63,10 +75,16 @@ class ConfigFile {
     required this.dataApi,
     required this.apps,
     this.playersGoogleClientId,
-  });
+    String? project,
+    this.environment = productionEnvironment,
+  }) : project = project ?? game;
 
-  /// Reads [json], the decoded `just_cloud_services.json`. Throws a
-  /// [FormatException] listing every problem.
+  /// Reads [json], the decoded `just_cloud_services.json` (or an
+  /// environment's). Throws a [FormatException] listing every problem.
+  ///
+  /// `project` and `environment` are read when there: without
+  /// `environment`, the config is production's, and its game is its
+  /// project. Another environment's game is `{project}--{environment}`.
   factory ConfigFile.fromJson(Object? json) {
     if (json is! Map) {
       throw const FormatException(
@@ -129,6 +147,59 @@ class ConfigFile {
         return null;
       }
       return value;
+    }
+
+    // The environment, and its project: production's game is the project
+    // itself, another's is `{project}--{environment}`
+    // (docs/design/environments.md, "Names and IDs").
+    final environment =
+        optional(json, 'environment', 'The config') ?? productionEnvironment;
+    // Not text: optional said so already, and its game can't be checked.
+    final textEnvironment =
+        json['environment'] == null || json['environment'] is String;
+    final validEnvironment = textEnvironment && isEnvironmentName(environment);
+    if (textEnvironment && !validEnvironment) {
+      problems.add(
+        'The config\'s "environment" is "$environment": $productionEnvironment, '
+        'or 2 to 12 lowercase letters and digits, starting with a letter.',
+      );
+    }
+    var project = optional(json, 'project', 'The config');
+    // Not text: optional said so already.
+    var badProject = json['project'] != null && json['project'] is! String;
+    if (project != null && !_game.hasMatch(project)) {
+      problems.add(
+        'The config\'s "project" is "$project": a project ID is 3 to 40 '
+        'lowercase letters, digits and "-", starting with a letter or digit.',
+      );
+      project = null;
+      badProject = true;
+    }
+    if (project == null && !badProject && validEnvironment) {
+      if (environment == productionEnvironment) {
+        // A config from before environments: production's, of its game.
+        project = game;
+      } else {
+        problems.add(
+          'The config is for the environment "$environment", and has no '
+          '"project": download it again.',
+        );
+      }
+    }
+    if (game != null && project != null && validEnvironment) {
+      if (environment == productionEnvironment) {
+        if (game != project) {
+          problems.add(
+            'The config\'s "game" is "$game", not "$project": production\'s '
+            'game is its project\'s ID.',
+          );
+        }
+      } else if (game != '$project--$environment') {
+        problems.add(
+          'The config\'s "game" is "$game", not "$project--$environment": an '
+          'environment\'s game is its project\'s ID, "--" and its name.',
+        );
+      }
     }
 
     final playersApi = address('playersApi');
@@ -218,6 +289,8 @@ class ConfigFile {
     }
     return ConfigFile(
       game: game!,
+      project: project!,
+      environment: environment,
       playersApi: playersApi!,
       dataApi: dataApi!,
       playersGoogleClientId: googleClientId,
@@ -228,11 +301,30 @@ class ConfigFile {
   /// The config file's format, `version` in it.
   static const supportedVersion = 1;
 
-  /// Its file name, as the dashboard gives it.
+  /// Its file name, as the dashboard gives it: production's.
   static const fileName = 'just_cloud_services.json';
 
-  /// The project's ID: its game's name on Play.
+  /// The file name the dashboard gives [environment]'s config:
+  /// [fileName] for production, `just_cloud_services.{environment}.json`
+  /// for the others.
+  static String fileNameFor(String environment) =>
+      environment == productionEnvironment
+      ? fileName
+      : 'just_cloud_services.$environment.json';
+
+  /// The environment's game ID: the project's ID in production,
+  /// `{project}--{environment}` in the others. Its name on Play.
   final String game;
+
+  /// The project's ID: production's game.
+  final String project;
+
+  /// The environment the config is for: [productionEnvironment], or a name
+  /// the team gave, such as `dev`.
+  final String environment;
+
+  /// Whether the config is production's.
+  bool get isProduction => environment == productionEnvironment;
 
   /// The players API's address.
   final String playersApi;
@@ -261,8 +353,13 @@ class ConfigFile {
   }
 }
 
-/// A project ID (the platform's SLUG).
+/// A project ID (the platform's SLUG), or an environment's game ID: at most
+/// 40 characters either way.
 final _game = RegExp(r'^[a-z0-9][a-z0-9-]{2,39}$');
+
+/// An environment's name, other than production's
+/// (docs/design/environments.md, "Names and IDs").
+final _environment = RegExp(r'^[a-z][a-z0-9]{1,11}$');
 
 /// The random part of an app ID.
 final _appCode = RegExp(r'^[a-z0-9]{10}$');

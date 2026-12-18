@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "project": "skyline-sprint",
+  "environment": "uat",
+  "game": "skyline-sprint--uat",
+  "playersApi": "https://players.example.on.aws/",
+  "dataApi": "https://data.example.on.aws/",
+  "apps": [
+    {
+      "appId": "skyline-sprint--uat:ios:u4tq8c2v6n",
+      "platform": "ios",
+      "nickname": "Skyline Sprint (uat)",
+      "bundle": "com.example.skylinesprint.uat",
+      "apiKey": "jcs_Uat0Uat1Uat2Uat3Uat4Uat5Uat6Uat7"
+    },
+    {
+      "appId": "skyline-sprint--uat:macos:u4tk4j8h2g",
+      "platform": "macos",
+      "nickname": "Skyline Sprint for Mac (uat)",
+      "bundle": "com.example.skylinesprint.uat.mac",
+      "apiKey": "jcs_UaM0UaM1UaM2UaM3UaM4UaM5UaM6UaM7"
+    }
+  ]
+}

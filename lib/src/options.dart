@@ -10,7 +10,8 @@ import 'config.dart' as config;
 import 'config_file.dart';
 
 /// What a game needs to reach Just Cloud Services, as one app of its
-/// project: the project's ID, the APIs' addresses and the app's API key.
+/// project in one of the project's environments: the environment's game ID,
+/// the APIs' addresses and the app's API key.
 ///
 /// `dart run just_cloud_services_flutter_sdk:configure` writes them, from
 /// the config file the dashboard gives, to `lib/just_cloud_options.dart`:
@@ -22,6 +23,10 @@ import 'config_file.dart';
 /// final players = JustCloudAuthProvider();
 /// ```
 ///
+/// With a config for each environment (`just_cloud_services.dev.json` beside
+/// `just_cloud_services.json`), the same file has each environment's, and
+/// `--dart-define=JUST_CLOUD_ENV=dev` builds the game with dev's.
+///
 /// Nothing in them is secret, the API key included: they ship in the game.
 @immutable
 class JustCloudOptions {
@@ -30,6 +35,7 @@ class JustCloudOptions {
   /// `JUST_CLOUD_PLAYERS_GOOGLE_CLIENT_ID`, `JUST_CLOUD_API_KEY`).
   const JustCloudOptions({
     required this.game,
+    this.environment = productionEnvironment,
     this.playersApi,
     this.dataApi,
     this.playersGoogleClientId,
@@ -38,8 +44,10 @@ class JustCloudOptions {
   });
 
   /// The options for one app in [json], the decoded
-  /// `just_cloud_services.json`: the app [appId], or else the only one for
-  /// [platform] (the platform the game runs on, unless given).
+  /// `just_cloud_services.json` (or an environment's, such as
+  /// `just_cloud_services.dev.json`): the app [appId], or else the only one
+  /// for [platform] (the platform the game runs on, unless given). The
+  /// [environment] is the config's, production's when it names none.
   ///
   /// Throws a [FormatException] listing what's wrong with a config this SDK
   /// can't read; an [ArgumentError] when [appId] isn't in it, or when the
@@ -93,6 +101,7 @@ class JustCloudOptions {
     }
     return JustCloudOptions(
       game: file.game,
+      environment: file.environment,
       playersApi: file.playersApi,
       dataApi: file.dataApi,
       playersGoogleClientId: file.playersGoogleClientId,
@@ -101,8 +110,15 @@ class JustCloudOptions {
     );
   }
 
-  /// The project's ID: the game's name on Play (its subdomain).
+  /// The game's ID, its name on Play (its subdomain): the project's ID in
+  /// production, `{project}--{environment}` in another environment, such
+  /// as `skyline-sprint--dev`. Players, data and keys are the game's own.
   final String game;
+
+  /// The environment the options are for: `production`, or a name the
+  /// project's team gave one, such as `dev` or `uat`. For the game to show,
+  /// in a debug overlay say; [game] is what the APIs go by.
+  final String environment;
 
   /// The players API's address.
   final String? playersApi;
@@ -125,6 +141,7 @@ class JustCloudOptions {
   bool operator ==(Object other) =>
       other is JustCloudOptions &&
       other.game == game &&
+      other.environment == environment &&
       other.playersApi == playersApi &&
       other.dataApi == dataApi &&
       other.playersGoogleClientId == playersGoogleClientId &&
@@ -134,6 +151,7 @@ class JustCloudOptions {
   @override
   int get hashCode => Object.hash(
     game,
+    environment,
     playersApi,
     dataApi,
     playersGoogleClientId,
@@ -143,7 +161,9 @@ class JustCloudOptions {
 
   @override
   String toString() =>
-      'JustCloudOptions(game: $game${appId == null ? '' : ', appId: $appId'})';
+      'JustCloudOptions(game: $game'
+      '${environment == productionEnvironment ? '' : ', environment: $environment'}'
+      '${appId == null ? '' : ', appId: $appId'})';
 }
 
 /// Just Cloud Services' defaults for the game.

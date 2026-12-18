@@ -11,6 +11,7 @@ library;
 export 'src/config.dart'
     show
         apiKey,
+        cloudEnvironment,
         cloudRoot,
         dataApiUrl,
         googleLoopbackPort,
