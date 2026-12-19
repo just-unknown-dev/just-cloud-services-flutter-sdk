@@ -4,16 +4,19 @@ Just Cloud Services for games made with Just Game Engine: player accounts (a
 game signs its players in, and gets a player ID to keep their progress
 under), and with the same sign-in, the player's data in the cloud, display
 names, leaderboards, keeping the engine's achievements, currency and
-inventory in the cloud, player files, shared files and analytics; and the
-game's own files, which need no sign-in.
+inventory in the cloud, player files, shared files, games players make
+(community games), comments on games and analytics; and the game's own
+files, which need no sign-in.
 
 The designs are in just_cloud_services'
 [docs/design/player-accounts.md](../just_cloud_services/docs/design/player-accounts.md),
 [docs/design/cloud-data-leaderboards.md](../just_cloud_services/docs/design/cloud-data-leaderboards.md),
 [docs/design/storage-analytics.md](../just_cloud_services/docs/design/storage-analytics.md),
-[docs/design/apps-app-check.md](../just_cloud_services/docs/design/apps-app-check.md)
+[docs/design/apps-app-check.md](../just_cloud_services/docs/design/apps-app-check.md),
+[docs/design/environments.md](../just_cloud_services/docs/design/environments.md),
+[docs/design/community.md](../just_cloud_services/docs/design/community.md)
 and
-[docs/design/environments.md](../just_cloud_services/docs/design/environments.md).
+[docs/design/comments.md](../just_cloud_services/docs/design/comments.md).
 
 ## Before a game can sign players in
 
@@ -497,6 +500,97 @@ Without an engine, call `analytics.start()` and `analytics.stop()`.
   copies of the game on one device share one kept queue
   (`just_cloud.{game}.events`), so two tabs of a web game each save their
   queue over the other's and an event can be sent twice or never.
+
+## Community games
+
+Games players make with the game and share with its other players: levels
+in the game's own format, a title, a description and a card for the feed,
+and a board of its own. The developer turns community games on in the
+dashboard's Storage settings (Storage and Player accounts must be on).
+
+Any player reads the feed, plays the games and reports them. Only players
+signed in with a username or Google publish (`canPublish`): a guest's
+publish is a 403 `account-required`, so ask them to sign up or link an
+account first. Show the player the game's community terms before they
+publish, and send the version they accepted (`JustCloudCommunity.terms`).
+
+```dart
+final community = JustCloudCommunity(players);
+final game = await community.publish(
+  title: 'Canyon run',
+  description: 'Three jumps, then a fourth.',
+  content: {'format': 1, 'levels': [level]},
+  board: CommunityBoardOrder.high, // or .low: fastest win, in milliseconds
+  terms: JustCloudCommunity.terms,
+);
+final page = await community.list(); // 50 at a time, newest first
+final played = await community.content(page.games.first.id);
+await boards.submit(game.board!.id, score); // a JustCloudLeaderboardProvider
+final saves = community.saves(game.id);
+await saves.set('level', 3);
+```
+
+| Method | Does |
+|---|---|
+| `list(cursor:, mine:, creator:)` | Live games and the player's own hidden ones, newest first; with `mine` only the player's own, with `creator` one player's. Their own come with `hiddenBy`, `reports` and `guestReports` |
+| `get(id)`, `content(id)` | The game; with its levels, from a download signed for 10 minutes. A hidden game is a 404, except to its creator |
+| `publish(title:, description:, card:, mode:, content:, board:, terms:)` | Its title is 1–40 characters on one line, the description up to 300, the card up to 2 KB as JSON, and `content` a JSON object with 1–10 `levels`, up to 256 KB. Every word is checked (`text-refused`) |
+| `update(id, rev:, …, board:, closeBoard:)` | In place, from its revision: the ID, board, scores and saves stay. A 409 says its `rev` now |
+| `delete(id)` | Only its creator can; its board and saves go too |
+| `report(id, reason, note:)` | `offensive`, `spam`, `broken`, `cheating` or `other`, once a player. Reports by players with an account from five places (addresses) hide it until the developer looks; guests' are counted but never hide one |
+| `saves(id)` | A `CommunitySaves`: 10 keys and 16 KB for that game, as `JustCloudData` (`get`, `getAll`, `set`, `setMany`, `delete`), and `deleteAll` |
+| `savedGames()` | The games the player has saves for, up to 100 |
+
+A player publishes up to 20 games (hidden ones count) and 10 publishes or
+updates an hour, from 30 tries (refused ones count); a project holds 10,000. A board ranks the best score
+(`high`, 0–1,000,000,000) or the fastest win (`low`, 500–3,600,000 ms),
+keeps each player's best, never resets, and takes a score every 2 seconds.
+Blocking a creator is the game's to do, in the player's own data.
+
+## Comments
+
+A comment thread under each game the game shows: its own games, by an ID the
+game picks (1–48 of `a-z`, `0-9`, `_` and `-`, not starting `u-`, such as
+`moss_run`), and each community game, `u-{id}`
+(`JustCloudComments.communityThread(id)`). Comments newest or most liked
+first, one level of replies under a comment, likes on both, and reports to
+the developer. The project's Owner turns comments on in the dashboard's
+Storage settings (Storage and Player accounts must be on; a community game's
+thread needs community games on too).
+
+Any player reads comments and reports them. Only players signed in with a
+username or Google write, reply and like (those
+`JustCloudCommunity.canPublish` lets publish): a guest's is a 403
+`account-required`, so ask them to sign up or link an account first. There's
+no editing, and nothing is pushed: read a thread when the game shows it, and
+`counts` for a feed.
+
+```dart
+final comments = JustCloudComments(players);
+final page = await comments.list('moss_run'); // 20 at a time, newest first
+final liked = await comments.list('moss_run', sort: CommentSort.top);
+await comments.write('moss_run', 'Level 3 took me an hour.');
+await comments.reply('moss_run', page.comments.first.id, 'Same here.');
+await comments.like('moss_run', page.comments.first.id);
+final thread = JustCloudComments.communityThread(game.id); // u-{id}
+final counts = await comments.counts(['moss_run', 'canyon', thread]);
+```
+
+| Method | Does |
+|---|---|
+| `list(thread, sort:, after:)` | Live comments and the player's own hidden ones (`hidden`), newest first, or with `CommentSort.top` most liked first (live ones only). `total` is about how many comments and replies players see. A page may hold fewer than 20 with more after it: go on while `next` isn't null |
+| `replies(thread, commentId, after:)` | The comment's replies, oldest first |
+| `write(thread, text)`, `reply(thread, commentId, text)` | Text is 1–500 characters after trimming, on up to 10 lines, with no control or hidden characters. Every word is checked (`text-refused`). Replies are one level deep, up to 200 under a comment, and none under a hidden one |
+| `delete(thread, commentId)` | The player's own, a comment with its replies: `CommentDeletion.deleted`. Under the player's own community game, another player's: `removed`, hidden from players and kept for the developer |
+| `like(thread, commentId)`, `unlike(thread, commentId)` | Whether the player likes it, and its likes, now. Not their own |
+| `report(thread, commentId, reason, note:)` | `offensive`, `spam`, `harassment` or `other`, once a player. Reports by players with an account from five places (addresses) hide it until the developer looks; guests' are counted but never hide one |
+| `counts(threads)` | About how many comments and replies players see in each of up to 50 threads |
+
+A player writes 20 comments and replies an hour, from 60 tries (refused ones
+count), and likes or unlikes 300 and reports 30; a thread holds 5,000
+comments. A player the developer banned from commenting gets a 403
+`commenting-banned`; a community game's thread is closed while the game is
+hidden (409 `comments-closed`) and goes with it.
 
 ## Develop
 

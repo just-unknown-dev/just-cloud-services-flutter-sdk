@@ -1,6 +1,6 @@
 name: just_cloud_services_flutter_sdk
-description: "Just Cloud Services for just_game_engine games: player accounts (anonymous, Google, and username and password), cloud data, names and leaderboards, keeping the engine's achievements, currency and inventory in the cloud, game files, player files, shared files and analytics."
-version: 1.1.0
+description: "Just Cloud Services for just_game_engine games: player accounts (anonymous, Google, and username and password), cloud data, names and leaderboards, keeping the engine's achievements, currency and inventory in the cloud, game files, player files, shared files, games players make, comments on games, and analytics."
+version: 1.2.0
 publish_to: none
 homepage: https://cloudservices.justunknown.com/
 

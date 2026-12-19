@@ -19,6 +19,17 @@ class FakePlayers {
   final usernames = <String, String>{};
   final googles = <String, String>{};
   final passwords = <String, String>{};
+
+  /// Access token -> the sign-in methods its `amr` claim holds, as the
+  /// players function signs them in from 1.2.0. A token not here is one
+  /// from before ([issuesAmr] false when it was made).
+  final amr = <String, List<String>>{};
+
+  /// Whether tokens made now have the claim.
+  var issuesAmr = true;
+
+  /// Whether a link answers with a new access token, as from 1.2.0.
+  var linkAnswersToken = true;
   final calls = <String>[];
   var _next = 0;
 
@@ -57,12 +68,25 @@ class FakePlayers {
     final token = 'a${_next++}';
     sessions[session] = id;
     access[token] = id;
+    if (issuesAmr) amr[token] = _methods(id);
     return {
       'player': _view(id),
       'accessToken': token,
       'expiresIn': 3600,
       'sessionToken': session,
     };
+  }
+
+  List<String> _methods(String id) =>
+      List.of((players[id]!['methods'] as List).cast<String>());
+
+  /// A link's answer: the player, and from 1.2.0 a new access token.
+  Map<String, Object?> _linked(String id) {
+    if (!linkAnswersToken) return {'player': _view(id)};
+    final token = 'a${_next++}';
+    access[token] = id;
+    if (issuesAmr) amr[token] = _methods(id);
+    return {'player': _view(id), 'accessToken': token, 'expiresIn': 3600};
   }
 
   String _new(List<String> methods, {String? username}) {
@@ -164,7 +188,7 @@ class FakePlayers {
           ...methods.where((m) => m != 'anonymous'),
           'google',
         ];
-        return _ok({'player': _view(caller)});
+        return _ok(_linked(caller));
       case 'POST link/username':
         final name = (body['username'] as String).toLowerCase();
         if (usernames.containsKey(name)) {
@@ -177,7 +201,7 @@ class FakePlayers {
           ...methods.where((m) => m != 'anonymous'),
           'username',
         ];
-        return _ok({'player': _view(caller)});
+        return _ok(_linked(caller));
       case 'POST me/password':
         if (passwords[caller] != body['password']) {
           return _error(403, 'The current password is wrong.');

@@ -64,6 +64,49 @@ class Player {
       (methods.length == 1 && methods.first == SignInMethod.anonymous);
 }
 
+/// The player a link answers with: from Just Cloud Services 1.2.0, with an
+/// access token that says how they sign in now, so services that need an
+/// account (publishing community games) take it at once. [accessToken] and
+/// [expiresIn] are null from a server before 1.2.0.
+class LinkedPlayer extends Player {
+  const LinkedPlayer({
+    required super.id,
+    required super.methods,
+    super.created,
+    super.username,
+    this.accessToken,
+    this.expiresIn,
+  });
+
+  /// [json] as a link answers: `{player, accessToken?, expiresIn?}`.
+  factory LinkedPlayer.fromJson(Map<String, Object?> json) {
+    final player = json['player'];
+    if (player is! Map<String, Object?>) {
+      throw const PlayersException(null, ['The server sent back no player.']);
+    }
+    final p = Player.fromJson(player);
+    final access = json['accessToken'];
+    final expires = json['expiresIn'];
+    final token = access is String && access.isNotEmpty && expires is num;
+    return LinkedPlayer(
+      id: p.id,
+      methods: p.methods,
+      created: p.created,
+      username: p.username,
+      accessToken: token ? access : null,
+      expiresIn: token ? Duration(seconds: expires.toInt()) : null,
+    );
+  }
+
+  /// An hour's proof of who the player is, with their new way of signing in.
+  final String? accessToken;
+  final Duration? expiresIn;
+
+  /// The player alone, without the token.
+  Player get player =>
+      Player(id: id, methods: methods, created: created, username: username);
+}
+
 /// What signing in gives: the player, and their tokens.
 class SignedIn {
   const SignedIn({
@@ -121,7 +164,13 @@ class PlayersException implements Exception {
   /// [status]: `accounts-off`, `service-off`, `api-key-invalid`,
   /// `player-deleted`, `too-many-requests`, `events-daily-limit`,
   /// `too-soon`, `sign-up-limit`, `locked`, `taken`, `banned`,
-  /// `board-closed`, `over-quota` or `project-files-full`. Null for any
+  /// `board-closed`, `over-quota` or `project-files-full`; for
+  /// community games, `token-outdated` (401), `account-required`,
+  /// `publishing-banned` (403), `terms-required`, `text-refused` (400),
+  /// `creator-limit` (409) or `community-full` (507); and for comments,
+  /// `token-outdated`, `account-required` and `text-refused` too,
+  /// `commenting-banned` (403), `comments-closed`, `thread-full`,
+  /// `replies-full` or `comment-hidden` (409). Null for any
   /// other refusal, and when the SDK refused by itself. Unlike [errors], a
   /// code never changes.
   ///
@@ -193,11 +242,13 @@ class PlayersApi {
   Future<Player> me(String accessToken) async =>
       _player(await _call('GET', 'me', accessToken: accessToken));
 
+  /// Adds a Google account to [accessToken]'s player: a [LinkedPlayer],
+  /// with a new access token from a server that sends one.
   Future<Player> linkGoogle(
     String accessToken,
     String idToken,
     String nonce,
-  ) async => _player(
+  ) async => LinkedPlayer.fromJson(
     await _call(
       'POST',
       'link/google',
@@ -207,11 +258,13 @@ class PlayersApi {
     ),
   );
 
+  /// Adds a username and password to [accessToken]'s player: a
+  /// [LinkedPlayer], as [linkGoogle].
   Future<Player> linkUsername(
     String accessToken,
     String username,
     String password,
-  ) async => _player(
+  ) async => LinkedPlayer.fromJson(
     await _call(
       'POST',
       'link/username',

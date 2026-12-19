@@ -145,57 +145,76 @@ class JustCloudData {
   Future<Map<String, CloudValue>> _read(
     String path,
     Iterable<String>? keys,
-  ) async {
-    final all = keys?.toSet().toList();
-    // All of them in one read, or those asked for, 20 at a time.
-    final reads = all == null
-        ? [null]
-        : [
-            for (var i = 0; i < all.length; i += readKeys)
-              all.sublist(i, min(i + readKeys, all.length)),
-          ];
-    final values = <String, CloudValue>{};
-    for (final some in reads) {
-      final json = await _api.call(
-        'GET',
-        path,
-        query: {if (some != null) 'keys': some.join(',')},
-      );
-      for (final item in listOf(json, 'items')) {
-        final value = CloudValue.fromJson(item);
-        values[value.key] = value;
-      }
-    }
-    return values;
-  }
+  ) => readValues(_api, path, keys);
 
   Future<Map<String, int>> _change(
     String path,
     Map<String, Object?> values,
     Iterable<String> delete,
     Map<String, int> ifVersions,
-  ) async {
-    final deleting = delete.toSet();
-    if (values.isEmpty && deleting.isEmpty) return const {};
-    final json = await _api.call(
-      'POST',
+  ) => changeValues(_api, path, values, delete, ifVersions);
+}
+
+/// The values at [path] (`data`, `public/{player}`, `game-data`, a
+/// community game's `community/{id}/data`): those of [keys], 20 a read, or
+/// all of them.
+Future<Map<String, CloudValue>> readValues(
+  DataApi api,
+  String path,
+  Iterable<String>? keys,
+) async {
+  final all = keys?.toSet().toList();
+  // All of them in one read, or those asked for, 20 at a time.
+  final reads = all == null
+      ? [null]
+      : [
+          for (var i = 0; i < all.length; i += JustCloudData.readKeys)
+            all.sublist(i, min(i + JustCloudData.readKeys, all.length)),
+        ];
+  final values = <String, CloudValue>{};
+  for (final some in reads) {
+    final json = await api.call(
+      'GET',
       path,
-      body: {
-        'set': [
-          for (final MapEntry(:key, :value) in values.entries)
-            {'key': key, 'value': value, 'ifVersion': ?ifVersions[key]},
-        ],
-        'delete': [
-          for (final key in deleting)
-            {'key': key, 'ifVersion': ?ifVersions[key]},
-        ],
-      },
+      query: {if (some != null) 'keys': some.join(',')},
     );
-    final versions = json['versions'];
-    return {
-      if (versions is Map)
-        for (final MapEntry(:key, :value) in versions.entries)
-          if (value is num) '$key': value.toInt(),
-    };
+    for (final item in listOf(json, 'items')) {
+      final value = CloudValue.fromJson(item);
+      values[value.key] = value;
+    }
   }
+  return values;
+}
+
+/// Saves [values] and deletes [delete] at [path], all or none: each key's
+/// new version (0 for one deleted).
+Future<Map<String, int>> changeValues(
+  DataApi api,
+  String path,
+  Map<String, Object?> values,
+  Iterable<String> delete,
+  Map<String, int> ifVersions,
+) async {
+  final deleting = delete.toSet();
+  if (values.isEmpty && deleting.isEmpty) return const {};
+  final json = await api.call(
+    'POST',
+    path,
+    body: {
+      'set': [
+        for (final MapEntry(:key, :value) in values.entries)
+          {'key': key, 'value': value, 'ifVersion': ?ifVersions[key]},
+      ],
+      'delete': [
+        for (final key in deleting)
+          {'key': key, 'ifVersion': ?ifVersions[key]},
+      ],
+    },
+  );
+  final versions = json['versions'];
+  return {
+    if (versions is Map)
+      for (final MapEntry(:key, :value) in versions.entries)
+        if (value is num) '$key': value.toInt(),
+  };
 }

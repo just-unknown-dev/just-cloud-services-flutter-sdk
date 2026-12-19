@@ -2,10 +2,11 @@
 /// the engine's `AuthManager` (docs/design/player-accounts.md in
 /// just_cloud_services), and with the same sign-in, cloud data, names,
 /// leaderboards and keeping the engine's services in the cloud
-/// (docs/design/cloud-data-leaderboards.md), and game files, player files,
-/// shared files and analytics (docs/design/storage-analytics.md). Its
-/// settings come from the project's config file, with an API key for each
-/// app (docs/design/apps-app-check.md).
+/// (docs/design/cloud-data-leaderboards.md), game files, player files,
+/// shared files and analytics (docs/design/storage-analytics.md), games
+/// players make (docs/design/community.md) and comments on games
+/// (docs/design/comments.md). Its settings come from the project's config
+/// file, with an API key for each app (docs/design/apps-app-check.md).
 library;
 
 export 'src/config.dart'
@@ -24,7 +25,9 @@ export 'src/data_api.dart' show DataApi, DataException;
 export 'src/google/google.dart';
 export 'src/just_cloud_analytics.dart';
 export 'src/just_cloud_auth_provider.dart';
-export 'src/just_cloud_data.dart';
+export 'src/just_cloud_comments.dart';
+export 'src/just_cloud_community.dart';
+export 'src/just_cloud_data.dart' hide changeValues, readValues;
 export 'src/just_cloud_files.dart';
 export 'src/just_cloud_leaderboards.dart';
 export 'src/just_cloud_names.dart';

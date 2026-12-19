@@ -1,5 +1,56 @@
 # Changelog
 
+## 1.2.0
+
+Community games: games players make with a game and share with its other
+players (docs/design/community.md in just_cloud_services); and comments on
+the games a game shows (docs/design/comments.md).
+
+- `JustCloudCommunity`: the feed (`list`, newest first, 50 a page; `mine`,
+  `creator`), `get`, `content` (the game with its levels, from a signed
+  download), `publish`, `update` (from its revision: a 409 says the
+  revision now, in the new `DataException.rev`), `delete` and `report`
+  (`offensive`, `spam`, `broken`, `cheating` or `other`, with a note).
+  `canPublish` says whether the signed-in player has a username or Google:
+  guests play and report games, and only players with an account publish.
+  Titles, descriptions, cards, modes, level counts and sizes are checked
+  before calling, with the server's rules. Types: `CommunityGame`,
+  `CommunityPage`, `CommunityBoard`, `CommunityContent`,
+  `CommunitySavedGame`, and the enums `CommunityGameState`,
+  `CommunityHiddenBy`, `CommunityBoardOrder` and `CommunityReportReason`.
+- A game published with a board gets one at once, `u-{id}`: its scores go
+  through `JustCloudLeaderboardProvider.submit` as any board's.
+- `JustCloudCommunity.saves(id)`: a `CommunitySaves`, the player's saves for
+  one community game (10 keys, 16 KB), with `JustCloudData`'s keys, values
+  and versions, kept apart from the player's own data; `savedGames()` lists
+  the games they have saves for (up to 100) and `deleteAll()` frees one.
+- Linking Google or a username keeps the new access token the players API
+  answers with (from Just Cloud Services 1.2.0), so the player publishes at
+  once. `PlayersApi.linkGoogle` and `linkUsername` answer a `LinkedPlayer`,
+  a `Player` with that token.
+- The data API's classes renew the access token once, as for a 401, when the
+  server answers `account-required` (403) while the player here has an
+  account: a token from before they linked one. A 401 `token-outdated` (a
+  token from before community games) is renewed as any 401.
+- `JustCloudComments`: a comment thread under each game a game shows, its
+  own games' by an ID the game picks and each community game's
+  (`communityThread(id)`, `u-{id}`): `list` (20 a page, newest or most
+  liked first, with about how many comments and replies the thread has),
+  `replies` (one level under a comment, oldest first), `write`, `reply`,
+  `delete` (the writer's own, with its replies; a community game's creator
+  removes others' under their game, hidden and kept for the developer),
+  `like`, `unlike`, `report` (`offensive`, `spam`, `harassment` or `other`,
+  with a note) and `counts` (up to 50 threads at once, for a feed). Only
+  players with a username or Google write, reply and like; guests read and
+  report. Threads, comment IDs, text (1 to 500 characters, on up to 10
+  lines) and notes are checked before calling, with the server's rules.
+  Types: `GameComment`, `CommentPage`, `CommentLike`, and the enums
+  `CommentSort`, `CommentReportReason` and `CommentDeletion`.
+- New refusal codes: `token-outdated`, `account-required`,
+  `publishing-banned`, `terms-required`, `text-refused`, `creator-limit` and
+  `community-full`; and for comments, `commenting-banned`, `comments-closed`,
+  `thread-full`, `replies-full` and `comment-hidden`.
+
 ## 1.1.0
 
 Apps, the config file, API keys and environments.

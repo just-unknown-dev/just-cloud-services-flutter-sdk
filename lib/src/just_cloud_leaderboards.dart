@@ -186,6 +186,18 @@ class SubmittedScore {
   final String period;
 }
 
+/// A page of a game's leaderboards, by ID.
+class BoardPage {
+  /// [boards], and the [next] page's cursor.
+  const BoardPage({required this.boards, this.next});
+
+  /// Up to the page's limit (100 at most), by ID.
+  final List<CloudBoard> boards;
+
+  /// Give it back as `after` for the next page; null on the last.
+  final String? next;
+}
+
 /// Just Cloud Services' leaderboards for the engine's `LeaderboardManager`:
 ///
 /// ```dart
@@ -249,11 +261,38 @@ class JustCloudLeaderboardProvider implements LeaderboardProvider {
 
   // ── Beyond LeaderboardProvider ────────────────────────────────────────────
 
-  /// The game's leaderboards.
-  Future<List<CloudBoard>> boards() async => [
-    for (final board in listOf(await _api.call('GET', 'boards'), 'boards'))
-      CloudBoard.fromJson(board),
-  ];
+  /// The game's leaderboards, every page of them. A game with many (one per
+  /// level or per game in a list, say) reads them with [boardsPage] as it
+  /// needs them, or not at all: [submit], [top] and [myScore] need only a
+  /// board's ID.
+  Future<List<CloudBoard>> boards() async {
+    final all = <CloudBoard>[];
+    String? after;
+    do {
+      final page = await boardsPage(after: after);
+      all.addAll(page.boards);
+      after = page.next;
+    } while (after != null);
+    return all;
+  }
+
+  /// Up to [limit] (1–100) of the game's leaderboards by ID, from after the
+  /// board [after]: the [BoardPage.next] of the page before.
+  Future<BoardPage> boardsPage({String? after, int limit = 100}) async {
+    final answer = await _api.call(
+      'GET',
+      'boards',
+      query: {'limit': '$limit', 'after': ?after},
+    );
+    final next = answer['next'];
+    return BoardPage(
+      boards: [
+        for (final board in listOf(answer, 'boards'))
+          CloudBoard.fromJson(board),
+      ],
+      next: next is String && next.isNotEmpty ? next : null,
+    );
+  }
 
   /// Sends the player's [score] to [board]. A [DataException] says why one
   /// isn't taken: out of the board's range (400), sooner than it allows

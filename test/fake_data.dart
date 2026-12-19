@@ -6,6 +6,9 @@ import 'package:http/testing.dart';
 import 'fake_players.dart';
 import 'fake_storage.dart';
 
+part 'fake_comments.dart';
+part 'fake_community.dart';
+
 typedef Stored = ({Object? value, int version});
 
 /// The data API in memory, for one game, as the data function answers. It
@@ -102,6 +105,12 @@ class FakeData {
   /// "{fileId}#{player}" for each report.
   final reports = <String>{};
 
+  /// Community games, their saves and reports.
+  late final community = FakeCommunity._(this);
+
+  /// Comments, their likes and reports.
+  late final comments = FakeComments._(this);
+
   /// The events of each `POST events` taken, request by request.
   final eventRequests = <List<Map<String, Object?>>>[];
 
@@ -185,7 +194,19 @@ class FakeData {
         names[me] = name;
         return _ok(_name(me));
       case ('GET', ['boards']):
-        return _ok({'boards': boards.values.toList()});
+        // By ID, a page at a time, as the data function answers.
+        final limit = int.parse(req.url.queryParameters['limit'] ?? '100');
+        final after = req.url.queryParameters['after'];
+        final ids = boards.keys.toList()..sort();
+        final rest = [
+          for (final id in ids)
+            if (after == null || id.compareTo(after) > 0) id,
+        ];
+        final page = rest.take(limit).toList();
+        return _ok({
+          'boards': [for (final id in page) boards[id]],
+          'next': rest.length > limit ? page.last : null,
+        });
       case ('GET', ['boards', final id]):
         final board = boards[id];
         if (board == null) return _error(404, 'No leaderboard "$id".');
@@ -234,6 +255,12 @@ class FakeData {
           'best': board[me],
           'period': '2026-12-11',
         });
+    }
+    if (segments.first == 'community' || segments.first == 'community-saves') {
+      return community._answer(req, me, bearer!, segments, body);
+    }
+    if (segments.first == 'comments') {
+      return comments._answer(req, me, bearer!, segments, body);
     }
     final storageOrAnalytics = _storageAndAnalytics(req, me, segments, body);
     if (storageOrAnalytics != null) return storageOrAnalytics;

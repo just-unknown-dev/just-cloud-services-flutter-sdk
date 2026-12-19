@@ -252,7 +252,7 @@ class JustCloudAuthProvider implements AuthProvider {
 
   /// Adds a username and password to the signed-in player.
   Future<Player> linkUsername(String username, String password) async =>
-      _updated(
+      _linked(
         await _api.linkUsername(await accessToken(), username, password),
       );
 
@@ -352,7 +352,7 @@ class JustCloudAuthProvider implements AuthProvider {
       case GoogleIntent.signIn:
         return _switchTo(await _api.google(answer.idToken, answer.nonce));
       case GoogleIntent.link:
-        return _updated(
+        return _linked(
           await _api.linkGoogle(
             await accessToken(),
             answer.idToken,
@@ -386,6 +386,16 @@ class JustCloudAuthProvider implements AuthProvider {
     );
     player.value = s.player;
     return s.player;
+  }
+
+  /// A link's answer: from a 1.2.0 server, with an access token that says
+  /// the player has an account now, kept in place of the one before.
+  Future<Player> _linked(Player p) async {
+    if (p case LinkedPlayer(:final accessToken?, :final expiresIn?)) {
+      _accessToken = accessToken;
+      _accessExpires = _now().add(expiresIn - const Duration(minutes: 1));
+    }
+    return _updated(p is LinkedPlayer ? p.player : p);
   }
 
   Future<Player> _updated(Player p) async {

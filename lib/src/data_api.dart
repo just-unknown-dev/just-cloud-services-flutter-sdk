@@ -20,27 +20,37 @@ import 'players_api.dart';
 /// takes (`api-key-invalid`), 404 for no such board, player or file,
 /// 409 for a conflict, 413 for too much data, 429 for a limit (its message
 /// says how long to wait), 503 when the service stayed busy, 507 when the
-/// project's player files are full, and null when it couldn't be reached.
+/// project's player files (or community games) are full, and null when it
+/// couldn't be reached.
 /// [code] tells apart refusals with the same status. The storage and analytics clients check names,
 /// paths and sizes before calling, with the server's rules, and refuse
-/// with the status the server would give (400, or 413 for a size).
+/// with the status the server would give (400, or 413 for a size); so do
+/// the community and comments clients, with 404 for an ID that can't be
+/// one.
 class DataException extends PlayersException {
   const DataException(
     super.status,
     super.errors, {
     super.code,
     this.versions = const {},
+    this.rev,
   });
 
   /// For a 409 from a change made `ifVersion`: the keys' versions now (0 for
   /// a key that isn't there). Read them again, then change them.
   final Map<String, int> versions;
+
+  /// For a 409 from a community game's update made from an old revision:
+  /// its revision now. Load it again, then change it.
+  final int? rev;
 }
 
 /// Calls the data API for [auth]'s game, as its signed-in player, with
-/// [auth]'s API key. A token the API refuses (401) is renewed once; a busy
-/// service (503) is tried again a few times, a second or more apart. Any
-/// other refusal, an API key's 403 included, comes back as it is.
+/// [auth]'s API key. A token the API refuses (401, `token-outdated` among
+/// them) is renewed once, and so is one refused as `account-required` (403)
+/// when the player here has an account: a token from before they linked
+/// it. A busy service (503) is tried again a few times, a second or more
+/// apart. Any other refusal, an API key's 403 included, comes back as it is.
 class DataApi {
   /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
   /// `JUST_CLOUD_DATA_API`. [wait] stands in for the pause between tries,
@@ -96,7 +106,7 @@ class DataApi {
       final token = await auth.accessToken(renew: renew);
       renew = false;
       final response = await _send(method, url, token, body);
-      if (response.statusCode == 401 && !renewed) {
+      if (!renewed && _renewable(response)) {
         // Refused: renewed once, then tried again.
         renew = renewed = true;
         attempt--;
@@ -177,6 +187,24 @@ class DataApi {
     }
   }
 
+  /// Whether a new access token may change [response]: a 401 (a token
+  /// that's run out, or from before community games), or a 403
+  /// `account-required` while the player here has an account, whose token
+  /// is from before they linked it.
+  bool _renewable(http.Response response) {
+    if (response.statusCode == 401) return true;
+    final player = auth.player.value;
+    if (response.statusCode != 403 || player == null || player.isAnonymous) {
+      return false;
+    }
+    try {
+      final json = jsonDecode(utf8.decode(response.bodyBytes));
+      return json is Map<String, Object?> && codeOf(json) == 'account-required';
+    } on FormatException {
+      return false;
+    }
+  }
+
   /// How long to wait before trying again, for a busy service (503); null
   /// for an answer to take as it is. A 429 is a limit, never tried again:
   /// its message says how long to wait.
@@ -203,6 +231,7 @@ class DataApi {
     final map = json is Map<String, Object?> ? json : const <String, Object?>{};
     final errors = map['errors'];
     final versions = map['versions'];
+    final rev = map['rev'];
     throw DataException(
       status,
       errors is List && errors.isNotEmpty
@@ -214,6 +243,7 @@ class DataApi {
           for (final MapEntry(:key, :value) in versions.entries)
             if (value is num) '$key': value.toInt(),
       },
+      rev: rev is num ? rev.toInt() : null,
     );
   }
 }
