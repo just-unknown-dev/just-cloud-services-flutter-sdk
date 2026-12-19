@@ -4,9 +4,10 @@
 /// leaderboards and keeping the engine's services in the cloud
 /// (docs/design/cloud-data-leaderboards.md), game files, player files,
 /// shared files and analytics (docs/design/storage-analytics.md), games
-/// players make (docs/design/community.md) and comments on games
-/// (docs/design/comments.md). Its settings come from the project's config
-/// file, with an API key for each app (docs/design/apps-app-check.md).
+/// players make (docs/design/community.md), comments on games
+/// (docs/design/comments.md) and remote config
+/// (docs/design/remote-config.md). Its settings come from the project's
+/// config file, with an API key for each app (docs/design/apps-app-check.md).
 library;
 
 export 'src/config.dart'
@@ -32,6 +33,7 @@ export 'src/just_cloud_files.dart';
 export 'src/just_cloud_leaderboards.dart';
 export 'src/just_cloud_names.dart';
 export 'src/just_cloud_player_files.dart';
+export 'src/just_cloud_remote_config.dart';
 export 'src/just_cloud_shared_files.dart';
 export 'src/just_cloud_sync.dart';
 export 'src/options.dart' show JustCloud, JustCloudOptions;
