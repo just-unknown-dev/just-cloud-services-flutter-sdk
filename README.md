@@ -5,7 +5,8 @@ game signs its players in, and gets a player ID to keep their progress
 under), and with the same sign-in, the player's data in the cloud, display
 names, leaderboards, keeping the engine's achievements, currency and
 inventory in the cloud, player files, shared files, games players make
-(community games), comments on games and analytics; and the game's own
+(community games), comments on games, friends, follows and blocks, and
+analytics; and the game's own
 files, which need no sign-in.
 
 The designs are in just_cloud_services'
@@ -14,9 +15,10 @@ The designs are in just_cloud_services'
 [docs/design/storage-analytics.md](../just_cloud_services/docs/design/storage-analytics.md),
 [docs/design/apps-app-check.md](../just_cloud_services/docs/design/apps-app-check.md),
 [docs/design/environments.md](../just_cloud_services/docs/design/environments.md),
-[docs/design/community.md](../just_cloud_services/docs/design/community.md)
+[docs/design/community.md](../just_cloud_services/docs/design/community.md),
+[docs/design/comments.md](../just_cloud_services/docs/design/comments.md)
 and
-[docs/design/comments.md](../just_cloud_services/docs/design/comments.md).
+[docs/design/social.md](../just_cloud_services/docs/design/social.md).
 
 ## Before a game can sign players in
 
@@ -545,7 +547,7 @@ A player publishes up to 20 games (hidden ones count) and 10 publishes or
 updates an hour, from 30 tries (refused ones count); a project holds 10,000. A board ranks the best score
 (`high`, 0–1,000,000,000) or the fastest win (`low`, 500–3,600,000 ms),
 keeps each player's best, never resets, and takes a score every 2 seconds.
-Blocking a creator is the game's to do, in the player's own data.
+A player blocks a creator with `JustCloudFriends.block`.
 
 ## Comments
 
@@ -591,6 +593,52 @@ count), and likes or unlikes 300 and reports 30; a thread holds 5,000
 comments. A player the developer banned from commenting gets a 403
 `commenting-banned`; a community game's thread is closed while the game is
 hidden (409 `comments-closed`) and goes with it.
+
+## Friends, follows and blocks
+
+Players follow each other one way, become friends both ways by a request the
+other accepts, and block players they don't want to hear from. The Following
+feed shows community games by the creators a player follows, and a friends
+board a leaderboard's scores among a player and their friends. It needs
+Player accounts (the feed needs community games on, the board
+Leaderboards). Only players signed in with a username or Google use it
+(`canUse`): a guest's call is a 403 `account-required`. Nothing is pushed:
+read a list when the game shows it.
+
+```dart
+final friends = JustCloudFriends(players);
+await friends.follow(game.creator);
+final atOnce = await friends.request(otherId); // true: they'd asked too
+final waiting = await friends.requests(); // received, 50 at a time
+await friends.accept(waiting.players.first.player);
+final feed = await friends.feed(); // a CommunityPage, newest first
+final board = await friends.friendsBoard('high-scores');
+await friends.loadBlocks(); // then friends.isBlocked(id)
+```
+
+| Method | Does |
+|---|---|
+| `counts()` | The player's `following`, `followers`, `friends`, `requestsIn`, `requestsOut` and `blocks`, and the server's `limits` |
+| `player(id)` | Another player's counts, and what's between the two: `following`, `followedBy`, `friend`, `request` (`incoming`, `outgoing` or null) and `blocked` |
+| `follow(id)`, `unfollow(id)` | Whether the player follows them now. Again, or undoing what isn't there, changes nothing |
+| `request(id)`, `cancelRequest(id)` | Asks them to be friends: true when they're friends at once, because `id` had asked the player too |
+| `accept(id)`, `decline(id)` | `id`'s request: friends both ways, or declined (`id` isn't told). Accepting none is a 404 |
+| `unfriend(id)` | No longer friends, both sides |
+| `block(id)`, `unblock(id)` | Blocking removes any follow, friendship and request between the two, both ways, and stops new ones (403 `blocked`); unblocking brings none back |
+| `following()`, `followers()`, `requests(incoming:)`, `friends()`, `blocks()` | A page of up to 50 players by ID (`player`, `name`, `at`): go on with `after:` while `next` isn't null |
+| `feed(cursor:)` | Community games by the 100 creators the player followed most recently, newest first, as `JustCloudCommunity.list` answers |
+| `friendsBoard(board, period:)` | The board's scores of the player and their friends, best first, ranked 1 to n among them |
+| `loadBlocks()`, `blockedIds`, `isBlocked(id)` | The IDs the player blocks, read page by page and kept up by `block` and `unblock` |
+
+The server leaves the players a player blocks out of the comments and
+community games it answers them; a list the game holds from a cache isn't,
+so leave out `blockedIds` from it. A player follows up to 2,000 players
+(409 `follow-limit`), has 50 requests waiting sent (`request-limit`) and 500
+received (`requests-full` for the sender), 500 friends (`friend-limit`, or
+`friends-full` for the other's), and blocks 1,000 (`block-limit`); 300
+changes an hour, and 60 friend requests (429 `too-many-requests`). The
+player's own ID is a 400 `self`, an ID that isn't a player's a 404
+`no-player`.
 
 ## Develop
 

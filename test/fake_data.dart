@@ -8,6 +8,7 @@ import 'fake_storage.dart';
 
 part 'fake_comments.dart';
 part 'fake_community.dart';
+part 'fake_social.dart';
 
 typedef Stored = ({Object? value, int version});
 
@@ -110,6 +111,9 @@ class FakeData {
 
   /// Comments, their likes and reports.
   late final comments = FakeComments._(this);
+
+  /// Follows, friends and blocks.
+  late final social = FakeSocial._(this);
 
   /// The events of each `POST events` taken, request by request.
   final eventRequests = <List<Map<String, Object?>>>[];
@@ -261,6 +265,12 @@ class FakeData {
     }
     if (segments.first == 'comments') {
       return comments._answer(req, me, bearer!, segments, body);
+    }
+    if (segments.first == 'social' ||
+        (segments.length == 3 &&
+            segments.first == 'boards' &&
+            segments[2] == 'friends')) {
+      return social._answer(req, me, bearer!, segments);
     }
     final storageOrAnalytics = _storageAndAnalytics(req, me, segments, body);
     if (storageOrAnalytics != null) return storageOrAnalytics;
