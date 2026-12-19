@@ -47,6 +47,25 @@ void main() {
     });
   });
 
+  test('an address with a path, as through CloudFront from 1.3.0, keeps it', () async {
+    for (final base in [
+      'https://cloudservices.justunknown.com/api/players',
+      'https://cloudservices.justunknown.com/api/players/',
+    ]) {
+      final seen = <Uri>[];
+      final api = PlayersApi(
+        baseUrl: Uri.parse(base),
+        game: 'dustline',
+        client: MockClient((req) async {
+          seen.add(req.url);
+          return http.Response(jsonEncode({'ok': true}), 200);
+        }),
+      );
+      await api.signOut('session');
+      expect(seen.single.toString(), 'https://cloudservices.justunknown.com/api/players/v1/dustline/sign-out', reason: base);
+    }
+  });
+
   test("the server's own words, or a plain one", () async {
     PlayersApi answering(http.Response response) => PlayersApi(
       baseUrl: Uri.parse('https://players.example/'),

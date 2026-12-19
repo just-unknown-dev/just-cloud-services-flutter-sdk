@@ -161,13 +161,21 @@ class FakeCdn {
 
   String get host => '$game.play.justunknown.com';
 
-  /// Uploads [bytes] as [path], with a new etag.
-  void put(String path, List<int> bytes, {String type = 'text/plain'}) =>
-      files[path] = (
-        bytes: Uint8List.fromList(bytes),
-        type: type,
-        etag: 'etag${_next++}',
-      );
+  /// Uploads [bytes] as [path], with a new etag, or [etag].
+  void put(
+    String path,
+    List<int> bytes, {
+    String type = 'text/plain',
+    String? etag,
+  }) => files[path] = (
+    bytes: Uint8List.fromList(bytes),
+    type: type,
+    etag: etag ?? 'etag${_next++}',
+  );
+
+  /// "{etag}/{path}" -> what Play's edge keeps a day for that version's
+  /// address: the file as it was when that address was first asked.
+  final versions = <String, ({Uint8List bytes, String type, String etag})>{};
 
   Future<http.Response> _answer(http.Request req) async {
     calls.add('${req.method} ${req.url.path}');
@@ -194,6 +202,24 @@ class FakeCdn {
         }),
         200,
         headers: {'content-type': 'application/json'},
+      );
+    }
+    // A version's address, as edge/play-router.js routes it: the file as it
+    // is now, kept a day under the etag asked for, whatever it holds.
+    final version = RegExp(r'^/files/_v/([^/]+)/(.+)$').firstMatch(req.url.path);
+    if (version != null) {
+      final key = '${version[1]}/${version[2]}';
+      final file = versions[key] ??=
+          (stale[version[2]] ?? files[version[2]]) ??
+          (bytes: Uint8List(0), type: '', etag: '');
+      if (file.etag.isEmpty) return http.Response('Forbidden', 403);
+      return http.Response.bytes(
+        file.bytes,
+        200,
+        headers: {
+          'content-type': file.type,
+          if (etagHeader) 'etag': '"${file.etag}"',
+        },
       );
     }
     if (req.url.path.startsWith('/files/')) {
