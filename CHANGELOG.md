@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.3.0
+
+Friends, follows and blocks (docs/design/social.md in just_cloud_services),
+remote config (docs/design/remote-config.md), and versioned game files.
+
+- `JustCloudFriends`: one-way follows (`follow`, `unfollow`, `following`,
+  `followers`), friends by request (`request`, `cancelRequest`, `accept`,
+  `decline`, `requests`, `friends`, `unfriend`), and blocks (`block`,
+  `unblock`, `blocks`, `loadBlocks`, `blockedIds`, `isBlocked`). `counts`
+  and `player(id)` say where the player stands. `feed` pages the newest
+  community games by the creators the player follows; `friendsBoard` ranks
+  a board's scores among the player and their friends. Only players with a
+  username or Google use it (`canUse`). Blocking takes away any follow,
+  friendship and request both ways and stops new ones, and the server
+  leaves the blocked player's comments and community games out of the
+  blocker's lists. Types: `SocialCounts`, `PlayerRelation`, `SocialPlayer`,
+  `SocialPage`, `FriendsBoard`, and the enum `FriendRequestDirection`.
+- `JustCloudRemoteConfig`: values the developer sets in the dashboard, per
+  environment, read as the game runs. `defaults` in code, typed getters
+  (`getBool`, `getInt`, `getDouble`, `getString`, `getJson`, `has`, `all`),
+  `start` (the values kept on the device, then a fetch once they're older
+  than `minimumFetchInterval`, an hour by default), `fetch`, and `changes`,
+  the keys each fetch changed. It sends the app's API key alone: no player
+  is needed, and it never throws from `start` for the network.
+- `JustCloudFiles.url(path, etag:)` and `download(path, etag:)`: a game
+  file's version by its etag, from its own address (`/files/_v/{etag}/…`),
+  which Play keeps a day: no `files.json` read. A download is kept only if
+  its `ETag` is the one asked for; otherwise the file as it is now.
+- The players and data APIs may be behind CloudFront at
+  `https://cloudservices.justunknown.com/api/players/` and `/api/data/`:
+  the config file the dashboard and `configure` write gives those
+  addresses. The old addresses keep working until the operator closes them
+  (403 `address-closed`).
+- New refusal codes: `blocked`, `self`, `no-player`, `follow-limit`,
+  `request-limit`, `requests-full`, `friend-limit`, `friends-full`,
+  `address-closed`, and 429 `too-many-requests` from the firewall (with
+  `Retry-After`).
+
 ## 1.2.0
 
 Community games: games players make with a game and share with its other
