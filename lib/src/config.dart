@@ -52,7 +52,7 @@ const playRoot = 'play.justunknown.com';
 /// sign-in on to the game's own site, and to no other.
 const googleReturnUrl = 'https://$cloudRoot/players/google/';
 
-/// Desktop and mobile games: Google sends the browser to [googleReturnUrl]
+/// iOS and desktop games: Google sends the browser to [googleReturnUrl]
 /// too, which asks the player to confirm the game, then sends the browser on
 /// to a page the game serves on 127.0.0.1 at this port while it waits. The
 /// players' OAuth client lists only [googleReturnUrl].

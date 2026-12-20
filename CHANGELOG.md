@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- **Google sign-in on Android uses Google's own account sheet**, in the
+  game (Credential Manager, through flutter.dev's `google_sign_in_android`,
+  now a dependency), instead of a browser. Behind a browser, Android 15 and
+  later froze the waiting game and cut its network, so the sign-in never
+  came back. Each sign-in asks for a token for the players' web client with
+  a nonce of its own, as before, and sign-ins run one at a time.
+  - Android games now need an Android OAuth client in the players' Google
+    Cloud project for each key that signs them (debug, upload, Play App
+    Signing's), with the package name and the key's SHA-1. Without one the
+    sign-in throws "Google sign-in isn't set up for this app on Android: …".
+  - `AndroidGoogleSignIn` is the Android flow; give it
+    `platform: GoogleSignInAndroid.new` when the game uses
+    `google_sign_in` itself. `createGoogleSignIn` takes `android:` to choose.
+  - iOS, macOS, Windows and Linux keep the browser and the return page; the
+    web is unchanged. The return page now asks "Sign in to {game} on this
+    device?" (it said "computer", on phones too).
+
 ## 1.3.0
 
 Friends, follows and blocks (docs/design/social.md in just_cloud_services),

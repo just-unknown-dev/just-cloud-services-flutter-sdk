@@ -220,11 +220,30 @@ there: the next `initialize()` (when the game starts) finishes it, and puts
 any problem in `auth.googleError` for the game to show. Running locally
 with `flutter run -d chrome`, it comes back to `http://localhost:{port}/`.
 
-Desktop and mobile games open Google in the browser, which comes back
-through the same page. Since anything on a computer could ask for a sign-in
-to any game, that page asks the player "Sign in to {game} on this
-computer?" before sending the browser on to `http://127.0.0.1:47126/`, where
-the game waits. The game takes only the answer to its own sign-in there.
+### Google on Android
+
+Android games show Google's own account sheet, in the game (Credential
+Manager, through flutter.dev's `google_sign_in_android`). No browser opens.
+Google gives the game a token only if the players' Google Cloud project has
+an Android OAuth client for it, one per signing key: the package name and
+the SHA-1 of the debug key, the upload key, and Play App Signing's key once
+the game is on Google Play. Ask Just Cloud Services' admin to add them: see
+[On Android](https://cloudservices.justunknown.com/docs/sdk/accounts/#on-android).
+The device needs Google Play services, and the app Android 7.0 (API 24) or
+later, Flutter's default.
+
+A game that also uses `google_sign_in` itself gives `JustCloudAuth` a
+sign-in of its own, so the two don't share settings:
+`JustCloudAuth(google: AndroidGoogleSignIn(game: …, clientId: …, platform: GoogleSignInAndroid.new))`.
+
+### Google on iOS and desktops
+
+iOS and desktop games open Google in the browser (in the game on iOS),
+which comes back through the same return page. Since anything on the device
+could ask for a sign-in to any game, that page asks the player "Sign in to
+{game} on this device?" before sending the browser on to
+`http://127.0.0.1:47126/`, where the game waits. The game takes only the
+answer to its own sign-in there.
 
 ### Settings
 

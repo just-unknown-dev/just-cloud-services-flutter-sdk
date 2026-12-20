@@ -201,9 +201,12 @@ class JustCloudAuth {
   // ── Other ways in, linking and deleting ────────────────────────────────────
 
   /// Signs in as a Google account's player in this game, or makes one. On
-  /// the web the page leaves for Google's and this never completes: the
-  /// game's next [initialize] finishes it. To keep an anonymous player's
-  /// progress, [linkGoogle] instead.
+  /// Android, Google's own account sheet opens in the game; the game needs
+  /// an Android OAuth client for its package and signing key, in the
+  /// players' Google Cloud project. On iOS and desktops, Google's page opens
+  /// in a browser. On the web the page leaves for Google's and this never
+  /// completes: the game's next [initialize] finishes it. To keep an
+  /// anonymous player's progress, [linkGoogle] instead.
   Future<Player> signInWithGoogle() async {
     final answer = await _googleSignIn.start(GoogleIntent.signIn);
     return _finishGoogle(answer);

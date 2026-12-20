@@ -7,17 +7,26 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
 import '../players_api.dart';
+import 'google_android.dart';
 import 'google_sign_in.dart';
 
-/// Android, iOS, macOS, Windows and Linux: Google's page opens in the
-/// browser (in the game on phones), and sends the browser to Just Cloud
-/// Services' return page. That page asks the player whether they're signing
-/// in to this game, and if so sends the browser on to a page the game serves
-/// on 127.0.0.1 while it waits, which hands the token over.
+export 'google_android.dart' show AndroidGoogleSignIn;
+
+/// Android: Google's own account sheet, in the game
+/// ([AndroidGoogleSignIn]).
+///
+/// iOS, macOS, Windows and Linux: [LoopbackGoogleSignIn]. Google's page
+/// opens in the browser (in the game on iOS), and sends the browser to Just
+/// Cloud Services' return page. That page asks the player whether they're
+/// signing in to this game, and if so sends the browser on to a page the
+/// game serves on 127.0.0.1 while it waits, which hands the token over.
 GoogleSignIn createGoogleSignIn({
   required String game,
   required String clientId,
-}) => LoopbackGoogleSignIn(game: game, clientId: clientId);
+  bool? android,
+}) => (android ?? Platform.isAndroid)
+    ? AndroidGoogleSignIn(game: game, clientId: clientId)
+    : LoopbackGoogleSignIn(game: game, clientId: clientId);
 
 class LoopbackGoogleSignIn implements GoogleSignIn {
   LoopbackGoogleSignIn({
