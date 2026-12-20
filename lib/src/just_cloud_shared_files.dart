@@ -267,9 +267,16 @@ class JustCloudSharedFiles {
   }
 
   /// The bytes of the file [id], from a download the data API signs for
-  /// 10 minutes. A hidden file is a 404, unless it's the player's.
-  Future<Uint8List> download(String id) async =>
-      downloadSigned(_api, await _api.call('GET', 'shared/${_id(id)}'));
+  /// 10 minutes. A hidden file is a 404, unless it's the player's. Any
+  /// player can share a file as big as their quota: with [maxBytes], a
+  /// bigger file is refused (413) without downloading it. Check
+  /// [SharedFile.size] first to tell the player.
+  Future<Uint8List> download(String id, {int? maxBytes}) async =>
+      downloadSigned(
+        _api,
+        await _api.call('GET', 'shared/${_id(id)}'),
+        maxBytes: maxBytes,
+      );
 
   /// Deletes the player's file [id]. Only its owner can.
   Future<void> delete(String id) async {

@@ -289,84 +289,94 @@ void main() {
       );
     });
 
-    test('a version: /files/_v/{etag}/{path}, no list, kept by its etag', () async {
-      final one = 'a' * 32;
-      final two = 'b' * 32;
-      cdn.put('levels/1.json', utf8.encode('one'), etag: one);
-      expect(
-        files.url('levels/1.json', etag: '"$one"').toString(),
-        'https://dustline.play.justunknown.com/files/_v/$one/levels/1.json',
-      );
-      expect(
-        utf8.decode(await files.download('levels/1.json', etag: one)),
-        'one',
-      );
-      expect(
-        utf8.decode(await files.download('levels/1.json', etag: one)),
-        'one',
-      );
-      expect(cdn.calls, ['GET /files/_v/$one/levels/1.json']);
+    test(
+      'a version: /files/_v/{etag}/{path}, no list, kept by its etag',
+      () async {
+        final one = 'a' * 32;
+        final two = 'b' * 32;
+        cdn.put('levels/1.json', utf8.encode('one'), etag: one);
+        expect(
+          files.url('levels/1.json', etag: '"$one"').toString(),
+          'https://dustline.play.justunknown.com/files/_v/$one/levels/1.json',
+        );
+        expect(
+          utf8.decode(await files.download('levels/1.json', etag: one)),
+          'one',
+        );
+        expect(
+          utf8.decode(await files.download('levels/1.json', etag: one)),
+          'one',
+        );
+        expect(cdn.calls, ['GET /files/_v/$one/levels/1.json']);
 
-      // A new version: a new address, downloaded once, and kept instead.
-      cdn.put('levels/1.json', utf8.encode('two'), etag: two);
-      expect(
-        utf8.decode(await files.download('levels/1.json', etag: two)),
-        'two',
-      );
-      expect(
-        utf8.decode(await files.download('levels/1.json', etag: two)),
-        'two',
-      );
-      // And the plain download trusts it while the list agrees.
-      expect(utf8.decode(await files.download('levels/1.json')), 'two');
-      expect(cdn.calls.skip(1), [
-        'GET /files/_v/$two/levels/1.json',
-        'GET /files.json',
-      ]);
-    });
+        // A new version: a new address, downloaded once, and kept instead.
+        cdn.put('levels/1.json', utf8.encode('two'), etag: two);
+        expect(
+          utf8.decode(await files.download('levels/1.json', etag: two)),
+          'two',
+        );
+        expect(
+          utf8.decode(await files.download('levels/1.json', etag: two)),
+          'two',
+        );
+        // And the plain download trusts it while the list agrees.
+        expect(utf8.decode(await files.download('levels/1.json')), 'two');
+        expect(cdn.calls.skip(1), [
+          'GET /files/_v/$two/levels/1.json',
+          'GET /files.json',
+        ]);
+      },
+    );
 
-    test("a version that isn't served: never kept under its etag; the file as it is now", () async {
-      final one = '1' * 32;
-      final two = '2' * 32;
-      cdn.put('a.txt', utf8.encode('two'), etag: two);
-      // Asked for an old etag after the file changed: the edge keeps the
-      // new bytes under the old address for a day.
-      expect(utf8.decode(await files.download('a.txt', etag: one)), 'two');
-      expect(cdn.calls, ['GET /files/_v/$one/a.txt', 'GET /files/a.txt']);
-      // Kept, but by their own etag.
-      cdn.calls.clear();
-      expect(utf8.decode(await files.download('a.txt', etag: two)), 'two');
-      expect(cdn.calls, isEmpty);
+    test(
+      "a version that isn't served: never kept under its etag; the file as it is now",
+      () async {
+        final one = '1' * 32;
+        final two = '2' * 32;
+        cdn.put('a.txt', utf8.encode('two'), etag: two);
+        // Asked for an old etag after the file changed: the edge keeps the
+        // new bytes under the old address for a day.
+        expect(utf8.decode(await files.download('a.txt', etag: one)), 'two');
+        expect(cdn.calls, ['GET /files/_v/$one/a.txt', 'GET /files/a.txt']);
+        // Kept, but by their own etag.
+        cdn.calls.clear();
+        expect(utf8.decode(await files.download('a.txt', etag: two)), 'two');
+        expect(cdn.calls, isEmpty);
 
-      // Reverted to the old bytes: the edge's copy under that address is
-      // still the newer one, so the file's own address is asked.
-      cdn.put('a.txt', utf8.encode('one'), etag: one);
-      expect(utf8.decode(await files.download('a.txt', etag: one)), 'one');
-      expect(cdn.calls, ['GET /files/_v/$one/a.txt', 'GET /files/a.txt']);
+        // Reverted to the old bytes: the edge's copy under that address is
+        // still the newer one, so the file's own address is asked.
+        cdn.put('a.txt', utf8.encode('one'), etag: one);
+        expect(utf8.decode(await files.download('a.txt', etag: one)), 'one');
+        expect(cdn.calls, ['GET /files/_v/$one/a.txt', 'GET /files/a.txt']);
 
-      // Gone: 404, from either address.
-      cdn.files.remove('a.txt');
-      cdn.versions.clear();
-      files.clearCache();
-      await expectLater(
-        files.download('a.txt', etag: one),
-        _refused(404, contains('no game file "a.txt"')),
-      );
+        // Gone: 404, from either address.
+        cdn.files.remove('a.txt');
+        cdn.versions.clear();
+        files.clearCache();
+        await expectLater(
+          files.download('a.txt', etag: one),
+          _refused(404, contains('no game file "a.txt"')),
+        );
 
-      // Offline: bytes kept under another etag are old, so they aren't given.
-      cdn.put('b.txt', utf8.encode('b'), etag: one);
-      await files.download('b.txt', etag: one);
-      cdn.offline = true;
-      expect(utf8.decode(await files.download('b.txt', etag: one)), 'b');
-      await expectLater(
-        files.download('b.txt', etag: two),
-        _refused(null, contains('Couldn’t reach')),
-      );
-    });
+        // Offline: bytes kept under another etag are old, so they aren't given.
+        cdn.put('b.txt', utf8.encode('b'), etag: one);
+        await files.download('b.txt', etag: one);
+        cdn.offline = true;
+        expect(utf8.decode(await files.download('b.txt', etag: one)), 'b');
+        await expectLater(
+          files.download('b.txt', etag: two),
+          _refused(null, contains('Couldn’t reach')),
+        );
+      },
+    );
 
     test("an etag that can't be a file's is refused before calling", () async {
       for (final etag in ['', 'etag0', 'A' * 32, '${'a' * 32}-', 'a' * 31]) {
-        expect(() => files.url('a.txt', etag: etag), _refused(400), reason: etag);
+        expect(
+          () => files.url('a.txt', etag: etag),
+          _refused(400),
+          reason: etag,
+        );
         await expectLater(files.download('a.txt', etag: etag), _refused(400));
       }
       expect(

@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'address.dart';
 import 'app_identity.dart';
 import 'data_api.dart';
 import 'options.dart';
@@ -266,7 +267,7 @@ class JustCloudRemoteConfig {
         '--dart-define=JUST_CLOUD_DATA_API=<url>.',
       );
     }
-    final base = Uri.parse(apiUrl);
+    final base = apiAddress(apiUrl, 'The data API');
     return base.path.endsWith('/') ? base : base.replace(path: '${base.path}/');
   }
 

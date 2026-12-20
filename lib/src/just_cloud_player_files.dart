@@ -166,9 +166,15 @@ class JustCloudPlayerFiles {
   }
 
   /// [path]'s bytes, from a download the data API signs for 10 minutes.
-  Future<Uint8List> download(String path) async {
+  /// With [maxBytes], a bigger file is refused (413) without downloading
+  /// it.
+  Future<Uint8List> download(String path, {int? maxBytes}) async {
     checkPath(path);
-    return downloadSigned(_api, await _api.call('GET', 'files/$path'));
+    return downloadSigned(
+      _api,
+      await _api.call('GET', 'files/$path'),
+      maxBytes: maxBytes,
+    );
   }
 
   /// Deletes [path].

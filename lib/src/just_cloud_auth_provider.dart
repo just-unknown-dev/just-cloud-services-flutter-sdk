@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_game_services/just_game_services.dart';
 
+import 'address.dart';
 import 'google/google.dart';
 import 'options.dart';
 import 'players_api.dart';
@@ -41,8 +42,8 @@ class JustCloudAuthProvider implements AuthProvider {
   /// options, then to the `--dart-define`s (`JUST_CLOUD_PLAYERS_API`,
   /// `JUST_CLOUD_PLAYERS_GOOGLE_CLIENT_ID`, `JUST_CLOUD_API_KEY`); the
   /// options' key only for the options' game. Without a game either way,
-  /// it throws a [StateError]. Sessions are kept in [sessions]
-  /// (`shared_preferences` unless given).
+  /// it throws a [StateError]. Sessions are kept in [sessions]: unless
+  /// given, [defaultSessionStore]'s, encrypted on Android and iOS.
   JustCloudAuthProvider({
     String? game,
     String? apiUrl,
@@ -77,7 +78,7 @@ class JustCloudAuthProvider implements AuthProvider {
        apiKey = apiKey == null
            ? defaultApiKey(game)
            : (apiKey.isEmpty ? null : apiKey),
-       _sessions = sessions ?? SharedPreferencesSessionStore(),
+       _sessions = sessions ?? defaultSessionStore(),
        _client = client,
        _ownsClient = client == null,
        _google = google,
@@ -120,7 +121,7 @@ class JustCloudAuthProvider implements AuthProvider {
       );
     }
     return PlayersApi(
-      baseUrl: Uri.parse(apiUrl),
+      baseUrl: apiAddress(apiUrl, 'The players API'),
       game: game,
       client: _client ??= http.Client(),
       apiKey: apiKey,
@@ -252,9 +253,7 @@ class JustCloudAuthProvider implements AuthProvider {
 
   /// Adds a username and password to the signed-in player.
   Future<Player> linkUsername(String username, String password) async =>
-      _linked(
-        await _api.linkUsername(await accessToken(), username, password),
-      );
+      _linked(await _api.linkUsername(await accessToken(), username, password));
 
   /// Changes the player's password. Their other devices are signed out;
   /// this one stays signed in. Wrong current passwords count towards the

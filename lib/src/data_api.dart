@@ -5,9 +5,11 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'address.dart';
 import 'app_identity.dart';
 import 'just_cloud_auth_provider.dart';
 import 'options.dart';
@@ -83,7 +85,7 @@ class DataApi {
         '--dart-define=JUST_CLOUD_DATA_API=<url>.',
       );
     }
-    final base = Uri.parse(apiUrl);
+    final base = apiAddress(apiUrl, 'The data API');
     return base.path.endsWith('/') ? base : base.replace(path: '${base.path}/');
   }
 
@@ -127,18 +129,31 @@ class DataApi {
   /// key: they're the file storage's addresses, not the API's. A busy
   /// storage (500 or 503) is tried again a few times, a second or more
   /// apart; any other answer comes back as it is. Throws [DataException]
-  /// when the storage can't be reached within [timeout].
+  /// when the storage can't be reached within [timeout]. An answer longer
+  /// than [maxBytes] throws [tooLong] (by default [tooBig]'s), before more
+  /// than that is kept.
   Future<http.Response> send(
     http.BaseRequest Function() request, {
     Duration timeout = const Duration(seconds: 20),
+    int? maxBytes,
+    DataException Function()? tooLong,
   }) async {
     for (var attempt = 1; ; attempt++) {
       final http.Response response;
       try {
         response = await Future(() async {
           final client = _client ??= http.Client();
-          return http.Response.fromStream(await client.send(request()));
+          final streamed = await client.send(request());
+          return maxBytes == null
+              ? http.Response.fromStream(streamed)
+              : limitedResponse(
+                  streamed,
+                  maxBytes,
+                  tooLong ?? () => tooBig(maxBytes),
+                );
         }).timeout(timeout);
+      } on DataException {
+        rethrow;
       } on Exception {
         throw const DataException(null, [
           'Couldn’t reach the file storage. Check the connection and try again.',
@@ -247,6 +262,49 @@ class DataApi {
     );
   }
 }
+
+/// [response] with its body, read as it arrives: one that says it's longer
+/// than [maxBytes], or turns out to be, throws [tooLong] without being kept
+/// whole.
+Future<http.Response> limitedResponse(
+  http.StreamedResponse response,
+  int maxBytes,
+  Exception Function() tooLong,
+) async {
+  final length = response.contentLength;
+  if (length != null && length > maxBytes) {
+    unawaited(response.stream.listen(null).cancel());
+    throw tooLong();
+  }
+  final body = BytesBuilder(copy: false);
+  // Leaving the loop by a throw stops the download.
+  await for (final chunk in response.stream) {
+    body.add(chunk);
+    if (body.length > maxBytes) throw tooLong();
+  }
+  return http.Response.bytes(
+    body.takeBytes(),
+    response.statusCode,
+    request: response.request,
+    headers: response.headers,
+    isRedirect: response.isRedirect,
+    persistentConnection: response.persistentConnection,
+    reasonPhrase: response.reasonPhrase,
+  );
+}
+
+/// A download refused (413) for being longer than [maxBytes].
+DataException tooBig(int maxBytes) => DataException(413, [
+  'The file is bigger than the ${sizeText(maxBytes)} this game takes.',
+]);
+
+/// [bytes] as a person reads it: bytes under a KB, KB under a megabyte,
+/// MB from there.
+String sizeText(int bytes) => bytes < 1024
+    ? '$bytes bytes'
+    : bytes < 1024 * 1024
+    ? '${(bytes / 1024).ceil()} KB'
+    : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 
 /// [json]'s field [name] as a string, or [fallback].
 String stringOf(

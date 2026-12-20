@@ -1011,6 +1011,7 @@ void main() {
       'bin/configure.dart',
       'lib/src/configure.dart',
       'lib/src/config_file.dart',
+      'lib/src/address.dart',
     });
   });
 }

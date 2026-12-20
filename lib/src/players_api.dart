@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'address.dart';
 import 'app_identity.dart';
 
 /// How a player signs in.
@@ -191,9 +192,11 @@ class PlayersException implements Exception {
 /// or more apart; except a Google sign-in or link, whose token works once,
 /// and a password change, whose tries are counted.
 class PlayersApi {
-  /// [baseUrl] is the players function's URL. With [apiKey], every call
-  /// sends it, with the app's package and certificate (Android) or bundle
-  /// (iOS, macOS). [wait] stands in for the pause between tries, in tests.
+  /// [baseUrl] is the players function's URL: https, or http to this
+  /// computer for testing (an [ArgumentError] otherwise). With [apiKey],
+  /// every call sends it, with the app's package and certificate (Android)
+  /// or bundle (iOS, macOS). [wait] stands in for the pause between tries,
+  /// in tests.
   PlayersApi({
     required Uri baseUrl,
     required this.game,
@@ -203,7 +206,16 @@ class PlayersApi {
   }) : baseUrl = baseUrl.path.endsWith('/')
            ? baseUrl
            : baseUrl.replace(path: '${baseUrl.path}/'),
-       _wait = wait ?? Future<void>.delayed;
+       _wait = wait ?? Future<void>.delayed {
+    if (!isSafeAddress(this.baseUrl)) {
+      throw ArgumentError.value(
+        '${this.baseUrl}',
+        'baseUrl',
+        'Not an https:// address: players\' passwords and tokens go only '
+            'over https (http only to localhost, for testing)',
+      );
+    }
+  }
 
   final Uri baseUrl;
   final String game;

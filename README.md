@@ -1,4 +1,4 @@
-# just_cloud_services_flutter_sdk
+# Just Cloud Services Flutter SDK
 
 Just Cloud Services for games made with Just Game Engine: player accounts (a
 game signs its players in, and gets a player ID to keep their progress
@@ -9,16 +9,19 @@ inventory in the cloud, player files, shared files, games players make
 analytics; and the game's own
 files, which need no sign-in.
 
-The designs are in just_cloud_services'
-[docs/design/player-accounts.md](../just_cloud_services/docs/design/player-accounts.md),
-[docs/design/cloud-data-leaderboards.md](../just_cloud_services/docs/design/cloud-data-leaderboards.md),
-[docs/design/storage-analytics.md](../just_cloud_services/docs/design/storage-analytics.md),
-[docs/design/apps-app-check.md](../just_cloud_services/docs/design/apps-app-check.md),
-[docs/design/environments.md](../just_cloud_services/docs/design/environments.md),
-[docs/design/community.md](../just_cloud_services/docs/design/community.md),
-[docs/design/comments.md](../just_cloud_services/docs/design/comments.md)
-and
-[docs/design/social.md](../just_cloud_services/docs/design/social.md).
+Each service is explained in the
+[Just Cloud Services docs](https://cloudservices.justunknown.com/docs/).
+Games not made with Flutter call the
+[game HTTP API](https://cloudservices.justunknown.com/docs/api/) directly.
+
+## Install
+
+```text
+flutter pub add just_cloud_services_flutter_sdk
+```
+
+It needs Flutter 3.47.1 or newer, and works with `just_game_engine` 2.1 or
+newer through `just_game_services`.
 
 ## Before a game can sign players in
 
@@ -246,9 +249,22 @@ the `--dart-define`s. The options' key goes only to their own game.
 `cloudEnvironment`, empty without it; `JustCloudOptions.environment` says
 which environment's options it took.
 
-The session is kept with `shared_preferences`; on the web, in the game's own
-site's storage. Pass your own `SessionStore` (secure storage, say) to keep it
-elsewhere.
+The session is kept on the device, by `defaultSessionStore()`:
+
+- **Android and iOS:** encrypted (AES-256-GCM, by `just_storage`) in a folder
+  of the SDK's own, `just_cloud_services` in the app's support directory. A
+  game's own `JustStorage.encrypted().clear()` leaves it alone. A session an
+  older SDK kept in `shared_preferences` is moved in when it's first read.
+  The key is kept beside the values, so the phone's backup still signs a
+  player back in after a reinstall or on a new phone. It doesn't stop
+  anyone who can read the app's whole folder, like a rooted phone.
+- **Web:** `shared_preferences`, in the game's own site's storage.
+- **Desktop:** `shared_preferences`, a file in the user's folder. Any program
+  the user runs can read it; encrypting it wouldn't change that.
+
+Pass your own `SessionStore` to keep it elsewhere, such as the OS keychain or
+keystore. Android's keystore keys never leave the phone, so there a guest
+player starts over after a reinstall or on a new phone.
 
 ## Cloud data, names and leaderboards
 
@@ -642,9 +658,10 @@ player's own ID is a 400 `self`, an ID that isn't a player's a 404
 
 ## Develop
 
-It depends on `just_game_services` from the engine's workspace, next to this
-folder (`../../JustGameEngine/just_game_engine_workspace`), as do its
-`pubspec_overrides.yaml`'s engine packages.
+`pubspec_overrides.yaml` points `just_game_services` and the engine's
+packages at the engine's workspace, next to this folder
+(`../../JustGameEngine/just_game_engine_workspace`), so a change there can be
+tried here before it's released. The published package leaves it out.
 
 ```text
 flutter pub get

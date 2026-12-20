@@ -212,26 +212,28 @@ void main() {
     },
   );
 
-  test('leaderboards: a page at a time by ID; boards() follows the pages', () async {
-    final boards = JustCloudLeaderboardProvider.using(api());
-    for (var i = 0; i < 250; i++) {
-      server.board('b${'$i'.padLeft(3, '0')}');
-    }
-    final first = await boards.boardsPage(limit: 100);
-    expect([first.boards.length, first.boards.first.id, first.next], [
-      100,
-      'b000',
-      'b099',
-    ]);
-    final last = await boards.boardsPage(after: 'b199', limit: 100);
-    expect([last.boards.length, last.next], [50, null]);
-    expect(server.calls.last, 'GET boards?limit=100&after=b199');
+  test(
+    'leaderboards: a page at a time by ID; boards() follows the pages',
+    () async {
+      final boards = JustCloudLeaderboardProvider.using(api());
+      for (var i = 0; i < 250; i++) {
+        server.board('b${'$i'.padLeft(3, '0')}');
+      }
+      final first = await boards.boardsPage(limit: 100);
+      expect(
+        [first.boards.length, first.boards.first.id, first.next],
+        [100, 'b000', 'b099'],
+      );
+      final last = await boards.boardsPage(after: 'b199', limit: 100);
+      expect([last.boards.length, last.next], [50, null]);
+      expect(server.calls.last, 'GET boards?limit=100&after=b199');
 
-    final all = await boards.boards();
-    expect(all.length, 250);
-    expect(all.last.id, 'b249');
-    expect(server.calls.where((c) => c.startsWith('GET boards?')).length, 5);
-  });
+      final all = await boards.boards();
+      expect(all.length, 250);
+      expect(all.last.id, 'b249');
+      expect(server.calls.where((c) => c.startsWith('GET boards?')).length, 5);
+    },
+  );
 
   test("it's the engine's LeaderboardManager's provider", () async {
     final boards = JustCloudLeaderboardProvider.using(api());

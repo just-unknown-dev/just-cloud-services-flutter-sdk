@@ -360,11 +360,7 @@ class JustCloudCommunity {
     await _api.call(
       'GET',
       'community',
-      query: {
-        'cursor': ?cursor,
-        if (mine) 'mine': 'true',
-        'creator': ?creator,
-      },
+      query: {'cursor': ?cursor, if (mine) 'mine': 'true', 'creator': ?creator},
     ),
   );
 
@@ -381,7 +377,7 @@ class JustCloudCommunity {
     final bytes = await downloadSigned(_api, {
       'url': answer['url'],
       'file': {'size': game.bytes},
-    });
+    }, largest: maxContentBytes);
     Object? json;
     try {
       json = jsonDecode(utf8.decode(bytes));
@@ -620,8 +616,7 @@ class CommunitySaves {
   String get _path => 'community/$game/data';
 
   /// [key]'s value, or null when there's none.
-  Future<CloudValue?> get(String key) async =>
-      (await getAll(keys: [key]))[key];
+  Future<CloudValue?> get(String key) async => (await getAll(keys: [key]))[key];
 
   /// The player's values for the game by key: those of [keys], or all.
   Future<Map<String, CloudValue>> getAll({Iterable<String>? keys}) =>

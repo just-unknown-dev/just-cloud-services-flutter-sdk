@@ -37,6 +37,23 @@ remote config (docs/design/remote-config.md), and versioned game files.
   `request-limit`, `requests-full`, `friend-limit`, `friends-full`,
   `address-closed`, and 429 `too-many-requests` from the firewall (with
   `Retry-After`).
+- On Android and iOS, the player's session is kept encrypted
+  (`EncryptedSessionStore`: AES-256-GCM, by `just_storage`) in a folder of
+  the SDK's own, `just_cloud_services` in the app's support directory. A
+  session an older SDK kept in `shared_preferences` is moved in the first
+  time it's read, so players stay signed in. `defaultSessionStore()` picks
+  the store; desktop and the web keep `shared_preferences`.
+- API addresses are https: the config file, `apiUrl:`, the
+  `--dart-define`s and `PlayersApi` refuse any other, except http to this
+  computer (`localhost`, `127.0.0.1`, `::1`, or the Android emulator's
+  `10.0.2.2`) for a server run locally. Signed upload and download links
+  are https too.
+- Downloads are read as they arrive and stop at the file's listed size.
+  `JustCloudPlayerFiles.download` and `JustCloudSharedFiles.download` take
+  `maxBytes`, refusing (413) a bigger file before downloading it. Game
+  files stop at 100 MB, and `files.json` at 32 MB.
+- On pub.dev, under the BSD 3-Clause License, with `just_game_services`
+  from pub.dev.
 
 ## 1.2.0
 

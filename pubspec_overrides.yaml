@@ -1,5 +1,8 @@
-# The engine workspace's packages, as just_game_services itself resolves them.
+# The engine workspace's packages: just_game_services, and the engine's
+# packages as just_game_services itself resolves them. Not published.
 dependency_overrides:
+  just_game_services:
+    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_game_services
   just_game_engine:
     path: ../../JustGameEngine/just_game_engine_workspace/packages/just_game_engine
   just_graphics_engine:

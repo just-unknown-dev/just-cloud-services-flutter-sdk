@@ -194,7 +194,7 @@ void main() {
           'lowercase letters, digits and "-", starting with a letter or '
           'digit.\n'
           '- The config\'s "playersApi" is "ftp://players.example/": an '
-          'https:// address.\n'
+          'https:// address (http only to localhost, for testing).\n'
           '- The config has no "dataApi".\n'
           '- The config\'s "playersGoogleClientId" is 7, not text.\n'
           '- apps[0] ($_android) has an "apiKey" that isn\'t one: "jcs_" and '
@@ -205,6 +205,31 @@ void main() {
           '- apps[4] is "an app", not an object.',
         ),
       );
+    });
+
+    test('fromConfig: http only to this computer', () {
+      expect(
+        () => JustCloudOptions.fromConfig(
+          _config()..['dataApi'] = 'http://data.example/',
+        ),
+        _formatError(
+          'The config has a problem: The config\'s "dataApi" is '
+          '"http://data.example/": an https:// address (http only to '
+          'localhost, for testing).',
+        ),
+      );
+      for (final local in [
+        'http://localhost:8080/',
+        'http://127.0.0.1:3000/',
+        'http://[::1]:3000/',
+        'http://10.0.2.2:3000/',
+      ]) {
+        final options = JustCloudOptions.fromConfig(
+          _config()..['dataApi'] = local,
+          appId: _android,
+        );
+        expect(options.dataApi, local);
+      }
     });
 
     test('fromConfig: app IDs that don\'t match their game or platform', () {

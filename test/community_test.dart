@@ -77,77 +77,86 @@ void main() {
     expect(players.calls.where((c) => c == 'POST session'), isEmpty);
   });
 
-  test('a signed-up player publishes; the feed, the game and its levels',
-      () async {
-    await auth.signUpWithUsername('Ana', 'password one');
-    final c = community();
-    expect(c.canPublish, isTrue);
-    final game = await publish(c);
-    expect(game.rev, 1);
-    expect(game.title, 'Canyon run');
-    expect(game.description, 'Three jumps.\nThen a fourth.', reason: 'trimmed');
-    expect(game.card, {'colour': 'teal'});
-    expect(game.mode, 'runner');
-    expect(game.levels, 1);
-    expect(game.board!.id, 'u-${game.id}');
-    expect(game.board!.order, CommunityBoardOrder.high);
-    expect(game.board!.open, isTrue);
-    expect(game.state, CommunityGameState.live);
-    expect(game.isHidden, isFalse);
-    expect((game.reports, game.guestReports), (0, 0), reason: 'its creator');
-    expect(game.created, DateTime.utc(2026, 12, 19, 10));
+  test(
+    'a signed-up player publishes; the feed, the game and its levels',
+    () async {
+      await auth.signUpWithUsername('Ana', 'password one');
+      final c = community();
+      expect(c.canPublish, isTrue);
+      final game = await publish(c);
+      expect(game.rev, 1);
+      expect(game.title, 'Canyon run');
+      expect(
+        game.description,
+        'Three jumps.\nThen a fourth.',
+        reason: 'trimmed',
+      );
+      expect(game.card, {'colour': 'teal'});
+      expect(game.mode, 'runner');
+      expect(game.levels, 1);
+      expect(game.board!.id, 'u-${game.id}');
+      expect(game.board!.order, CommunityBoardOrder.high);
+      expect(game.board!.open, isTrue);
+      expect(game.state, CommunityGameState.live);
+      expect(game.isHidden, isFalse);
+      expect((game.reports, game.guestReports), (0, 0), reason: 'its creator');
+      expect(game.created, DateTime.utc(2026, 12, 19, 10));
 
-    final page = await c.list();
-    expect(page.games.map((g) => g.id), [game.id]);
-    expect(page.next, isNull);
-    expect((await c.list(mine: true)).games.single.id, game.id);
-    expect((await c.list(creator: game.creator)).games.single.id, game.id);
-    expect((await c.get(game.id)).title, 'Canyon run');
+      final page = await c.list();
+      expect(page.games.map((g) => g.id), [game.id]);
+      expect(page.next, isNull);
+      expect((await c.list(mine: true)).games.single.id, game.id);
+      expect((await c.list(creator: game.creator)).games.single.id, game.id);
+      expect((await c.get(game.id)).title, 'Canyon run');
 
-    final content = await c.content(game.id);
-    expect(content.game.rev, 1);
-    expect(content.content, levels(1));
-    expect(
-      server.storage.calls.single,
-      'GET /shared/dustline/community/${game.id}/1-abcdef.json',
-    );
-    // Signed, so neither the player's token nor the API key goes to storage.
-    expect(server.storage.headers.single['authorization'], isNull);
-  });
+      final content = await c.content(game.id);
+      expect(content.game.rev, 1);
+      expect(content.content, levels(1));
+      expect(
+        server.storage.calls.single,
+        'GET /shared/dustline/community/${game.id}/1-abcdef.json',
+      );
+      // Signed, so neither the player's token nor the API key goes to storage.
+      expect(server.storage.headers.single['authorization'], isNull);
+    },
+  );
 
-  test('another player sees no moderation; a guest reports, once each',
-      () async {
-    await auth.signUpWithUsername('Ana', 'password one');
-    final game = await publish(community());
-    await auth.signOut();
-    await auth.signIn();
-    final c = community();
-    final seen = (await c.list()).games.single;
-    expect((seen.hiddenBy, seen.reports, seen.guestReports), (
-      null,
-      null,
-      null,
-    ));
-    await c.report(game.id, CommunityReportReason.broken, note: ' Level 1 ');
-    expect(server.community.reports.single.$3, 'broken');
-    expect(server.community.reports.single.$4, 'Level 1');
-    await expectLater(
-      c.report(game.id, CommunityReportReason.spam, note: 'x' * 201),
-      throwsA(isA<DataException>().having((e) => e.status, 'status', 400)),
-    );
-    expect(server.community.reports, hasLength(1), reason: 'checked first');
-  });
+  test(
+    'another player sees no moderation; a guest reports, once each',
+    () async {
+      await auth.signUpWithUsername('Ana', 'password one');
+      final game = await publish(community());
+      await auth.signOut();
+      await auth.signIn();
+      final c = community();
+      final seen = (await c.list()).games.single;
+      expect(
+        (seen.hiddenBy, seen.reports, seen.guestReports),
+        (null, null, null),
+      );
+      await c.report(game.id, CommunityReportReason.broken, note: ' Level 1 ');
+      expect(server.community.reports.single.$3, 'broken');
+      expect(server.community.reports.single.$4, 'Level 1');
+      await expectLater(
+        c.report(game.id, CommunityReportReason.spam, note: 'x' * 201),
+        throwsA(isA<DataException>().having((e) => e.status, 'status', 400)),
+      );
+      expect(server.community.reports, hasLength(1), reason: 'checked first');
+    },
+  );
 
-  test('a token from before community games is renewed once, then taken',
-      () async {
-    players.issuesAmr = false;
-    await auth.signUpWithUsername('Ana', 'password one');
-    players.issuesAmr = true;
-    final game = await publish(community());
-    expect(game.rev, 1);
-    expect(calls(), ['POST community', 'POST community']);
-    expect(players.calls.where((c) => c == 'POST session'), hasLength(1));
-  });
+  test(
+    'a token from before community games is renewed once, then taken',
+    () async {
+      players.issuesAmr = false;
+      await auth.signUpWithUsername('Ana', 'password one');
+      players.issuesAmr = true;
+      final game = await publish(community());
+      expect(game.rev, 1);
+      expect(calls(), ['POST community', 'POST community']);
+      expect(players.calls.where((c) => c == 'POST session'), hasLength(1));
+    },
+  );
 
   test('linking an account answers a token that publishes at once', () async {
     await auth.signIn();
@@ -171,49 +180,51 @@ void main() {
     expect(players.calls.where((c) => c == 'POST session'), hasLength(1));
   });
 
-  test('updating: from its revision, the board kept, closed and opened again',
-      () async {
-    await auth.signUpWithUsername('Ana', 'password one');
-    final c = community();
-    final game = await publish(c);
-    Future<CommunityGame> update(
-      int rev, {
-      CommunityBoardOrder? board,
-      bool closeBoard = false,
-    }) => c.update(
-      game.id,
-      rev: rev,
-      title: 'Canyon run II',
-      content: levels(3),
-      board: board,
-      closeBoard: closeBoard,
-      terms: JustCloudCommunity.terms,
-    );
+  test(
+    'updating: from its revision, the board kept, closed and opened again',
+    () async {
+      await auth.signUpWithUsername('Ana', 'password one');
+      final c = community();
+      final game = await publish(c);
+      Future<CommunityGame> update(
+        int rev, {
+        CommunityBoardOrder? board,
+        bool closeBoard = false,
+      }) => c.update(
+        game.id,
+        rev: rev,
+        title: 'Canyon run II',
+        content: levels(3),
+        board: board,
+        closeBoard: closeBoard,
+        terms: JustCloudCommunity.terms,
+      );
 
-    final kept = await update(1);
-    expect((kept.rev, kept.title, kept.levels), (2, 'Canyon run II', 3));
-    expect(kept.board!.open, isTrue);
-    expect(server.calls.last, 'PUT community/${game.id}');
+      final kept = await update(1);
+      expect((kept.rev, kept.title, kept.levels), (2, 'Canyon run II', 3));
+      expect(kept.board!.open, isTrue);
+      expect(server.calls.last, 'PUT community/${game.id}');
 
-    await expectLater(
-      update(1),
-      throwsA(
-        isA<DataException>()
-            .having((e) => e.status, 'status', 409)
-            .having((e) => e.rev, 'rev', 2),
-      ),
-    );
-    final closed = await update(2, closeBoard: true);
-    expect(closed.board!.open, isFalse);
-    expect(closed.board!.id, 'u-${game.id}', reason: 'its scores stay');
-    final open = await update(3, board: CommunityBoardOrder.high);
-    expect(open.board!.open, isTrue);
-    expect(
-      () => update(4, board: CommunityBoardOrder.high, closeBoard: true),
-      throwsArgumentError,
-    );
-    expect((await c.content(game.id)).content, levels(3));
-  });
+      await expectLater(
+        update(1),
+        throwsA(
+          isA<DataException>()
+              .having((e) => e.status, 'status', 409)
+              .having((e) => e.rev, 'rev', 2),
+        ),
+      );
+      final closed = await update(2, closeBoard: true);
+      expect(closed.board!.open, isFalse);
+      expect(closed.board!.id, 'u-${game.id}', reason: 'its scores stay');
+      final open = await update(3, board: CommunityBoardOrder.high);
+      expect(open.board!.open, isTrue);
+      expect(
+        () => update(4, board: CommunityBoardOrder.high, closeBoard: true),
+        throwsArgumentError,
+      );
+      expect((await c.content(game.id)).content, levels(3));
+    },
+  );
 
   test('titles, descriptions, cards, modes and content are checked before '
       'calling', () async {
@@ -257,7 +268,8 @@ void main() {
       400,
     );
     await refused(
-      () => c.publish(title: 'Run', mode: 'Runner', content: levels(1), terms: 1),
+      () =>
+          c.publish(title: 'Run', mode: 'Runner', content: levels(1), terms: 1),
       400,
     );
     await refused(() => withContent(levels(0)), 400);
@@ -344,15 +356,20 @@ void main() {
     expect(saves.game, game.id);
     expect(await saves.get('level'), isNull);
     expect(await saves.set('level', 2), 1);
-    expect(await saves.setMany({'level': 3, 'stars': 7}), {'level': 2, 'stars': 1});
+    expect(await saves.setMany({'level': 3, 'stars': 7}), {
+      'level': 2,
+      'stars': 1,
+    });
     expect((await saves.get('level'))!.value, 3);
     expect((await saves.getAll()).keys, unorderedEquals(['level', 'stars']));
     await expectLater(
       saves.set('level', 4, ifVersion: 1),
       throwsA(
-        isA<DataException>()
-            .having((e) => e.status, 'status', 409)
-            .having((e) => e.versions, 'versions', {'level': 2}),
+        isA<DataException>().having((e) => e.status, 'status', 409).having(
+          (e) => e.versions,
+          'versions',
+          {'level': 2},
+        ),
       ),
     );
     await saves.delete('stars');

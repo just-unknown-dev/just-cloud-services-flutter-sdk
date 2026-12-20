@@ -105,8 +105,7 @@ class FakeCommunity {
         return _ok({
           'games': [
             for (final MapEntry(:key, :value)
-                in (saves[me] ?? const <String, Map<String, Stored>>{})
-                    .entries)
+                in (saves[me] ?? const <String, Map<String, Stored>>{}).entries)
               {
                 'id': key,
                 'keys': value.length,
@@ -136,7 +135,10 @@ class FakeCommunity {
       case ('PUT', []):
         if (methods == null) return _outdated();
         if (game['creator'] != me) {
-          return _error(403, 'Only the player who published a game changes it.');
+          return _error(
+            403,
+            'Only the player who published a game changes it.',
+          );
         }
         if (body['rev'] != game['rev']) {
           return http.Response(
@@ -162,13 +164,20 @@ class FakeCommunity {
           final had = game['board'] as Map<String, Object?>?;
           game['board'] = board == null
               ? (had == null ? null : {...had, 'on': false})
-              : {'id': 'u-$id', 'order': had?['order'] ?? board['order'], 'on': true};
+              : {
+                  'id': 'u-$id',
+                  'order': had?['order'] ?? board['order'],
+                  'on': true,
+                };
         }
         contents[id] = _content(body);
         return _ok({'game': _view(game, me)});
       case ('DELETE', []):
         if (game['creator'] != me) {
-          return _error(403, 'Only the player who published a game deletes it.');
+          return _error(
+            403,
+            'Only the player who published a game deletes it.',
+          );
         }
         games.remove(id);
         contents.remove(id);
@@ -178,7 +187,12 @@ class FakeCommunity {
         return _ok({'deleted': true});
       case ('POST', ['reports']):
         if (methods == null) return _outdated();
-        reports.add((id, me, body['reason'] as String, body['note'] as String?));
+        reports.add((
+          id,
+          me,
+          body['reason'] as String,
+          body['note'] as String?,
+        ));
         return _ok({'reported': true});
       case ('GET', ['data']):
         final keys = req.url.queryParameters['keys']?.split(',');

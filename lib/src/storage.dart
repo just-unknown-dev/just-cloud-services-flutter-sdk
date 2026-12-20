@@ -4,10 +4,12 @@
 /// addresses the data API signs.
 library;
 
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'address.dart';
 import 'data_api.dart';
 
 const _mb = 1024 * 1024;
@@ -120,7 +122,7 @@ Future<String> uploadSigned(
   final upload = stringOf(signed, 'upload');
   final url = Uri.tryParse(stringOf(signed, 'url'));
   final fields = signed['fields'];
-  if (upload.isEmpty || url == null || !url.hasScheme || fields is! Map) {
+  if (upload.isEmpty || url == null || !isSafeAddress(url) || fields is! Map) {
     throw const DataException(null, [
       'The server sent back an upload this game can’t read.',
     ]);
@@ -143,21 +145,37 @@ Future<String> uploadSigned(
   throw _refused(response, upload: true);
 }
 
-/// The bytes at the signed GET in [answer] (`{file, url}`).
+/// The bytes at the signed GET in [answer] (`{file, url}`), read as they
+/// arrive, and never more than the file's listed size: a stored file is
+/// never rewritten (a new version is a new one), so a longer answer isn't
+/// the file, and is refused (413) before it's kept whole. Without a listed
+/// size, up to [largest]. With [maxBytes], a file listed bigger is refused
+/// (413) without downloading it, and the download stops there too.
 Future<Uint8List> downloadSigned(
   DataApi api,
-  Map<String, Object?> answer,
-) async {
+  Map<String, Object?> answer, {
+  int? maxBytes,
+  int largest = maxPlayerFileBytes,
+}) async {
   final url = Uri.tryParse(stringOf(answer, 'url'));
-  if (url == null || !url.hasScheme) {
+  if (url == null || !isSafeAddress(url)) {
     throw const DataException(null, [
       'The server sent back a download this game can’t read.',
     ]);
   }
-  final size = intOf(objectOf(answer, 'file'), 'size');
+  final listed = intOf(objectOf(answer, 'file'), 'size');
+  if (maxBytes != null && listed > maxBytes) throw tooBig(maxBytes);
+  final size = listed > 0 ? listed : largest;
+  final limit = maxBytes == null ? size : min(size, maxBytes);
   final response = await api.send(
     () => http.Request('GET', url),
     timeout: transferTime(size),
+    maxBytes: limit,
+    tooLong: () => limit == maxBytes
+        ? tooBig(limit)
+        : const DataException(413, [
+            'The file is bigger than its listing says: download it again.',
+          ]),
   );
   if (response.statusCode == 200) return response.bodyBytes;
   throw _refused(response, upload: false);

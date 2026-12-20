@@ -6,6 +6,8 @@
 /// too.
 library;
 
+import 'address.dart';
+
 /// The environment every project has, whose game is the project itself.
 const productionEnvironment = 'production';
 
@@ -137,12 +139,12 @@ class ConfigFile {
       if (value == null) return null;
       final url = Uri.tryParse(value);
       if (url == null ||
-          !(url.isScheme('https') || url.isScheme('http')) ||
-          url.host.isEmpty ||
+          !isSafeAddress(url) ||
           url.hasQuery ||
           url.hasFragment) {
         problems.add(
-          'The config\'s "$field" is "$value": an https:// address.',
+          'The config\'s "$field" is "$value": an https:// address (http '
+          'only to localhost, for testing).',
         );
         return null;
       }

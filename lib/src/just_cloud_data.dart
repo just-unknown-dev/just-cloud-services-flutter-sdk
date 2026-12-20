@@ -142,10 +142,8 @@ class JustCloudData {
 
   // ── Inside ────────────────────────────────────────────────────────────────
 
-  Future<Map<String, CloudValue>> _read(
-    String path,
-    Iterable<String>? keys,
-  ) => readValues(_api, path, keys);
+  Future<Map<String, CloudValue>> _read(String path, Iterable<String>? keys) =>
+      readValues(_api, path, keys);
 
   Future<Map<String, int>> _change(
     String path,
@@ -206,8 +204,7 @@ Future<Map<String, int>> changeValues(
           {'key': key, 'value': value, 'ifVersion': ?ifVersions[key]},
       ],
       'delete': [
-        for (final key in deleting)
-          {'key': key, 'ifVersion': ?ifVersions[key]},
+        for (final key in deleting) {'key': key, 'ifVersion': ?ifVersions[key]},
       ],
     },
   );

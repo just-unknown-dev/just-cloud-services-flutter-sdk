@@ -206,7 +206,9 @@ class FakeCdn {
     }
     // A version's address, as edge/play-router.js routes it: the file as it
     // is now, kept a day under the etag asked for, whatever it holds.
-    final version = RegExp(r'^/files/_v/([^/]+)/(.+)$').firstMatch(req.url.path);
+    final version = RegExp(
+      r'^/files/_v/([^/]+)/(.+)$',
+    ).firstMatch(req.url.path);
     if (version != null) {
       final key = '${version[1]}/${version[2]}';
       final file = versions[key] ??=

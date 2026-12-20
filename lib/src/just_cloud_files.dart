@@ -108,6 +108,10 @@ class JustCloudFiles {
   /// How long [download] trusts the list it last read for files' etags.
   static const listMaxAge = Duration(seconds: 60);
 
+  /// The longest `files.json` it reads: a large project's 50,000 files, at
+  /// most about 350 bytes each.
+  static const maxListBytes = 32 * 1024 * 1024;
+
   final bool _ownsClient;
   final DateTime Function() _now;
   http.Client? _client;
@@ -135,6 +139,7 @@ class JustCloudFiles {
     final response = await _get(
       baseUrl.resolve('files.json'),
       const Duration(seconds: 20),
+      maxBytes: maxListBytes,
     );
     if (response.statusCode != 200) {
       throw _refused(response.statusCode, 'files.json');
@@ -319,14 +324,24 @@ class JustCloudFiles {
     if (old != null) _cachedBytes -= old.bytes.length;
   }
 
-  Future<http.Response> _get(Uri url, Duration timeout) async {
+  /// GET [url], refusing (413) an answer longer than [maxBytes] before
+  /// more than that is kept: by default the largest game file there is.
+  Future<http.Response> _get(
+    Uri url,
+    Duration timeout, {
+    int maxBytes = maxGameFileBytes,
+  }) async {
     try {
       return await Future(() async {
         final client = _client ??= http.Client();
-        return http.Response.fromStream(
+        return limitedResponse(
           await client.send(http.Request('GET', url)),
+          maxBytes,
+          () => tooBig(maxBytes),
         );
       }).timeout(timeout);
+    } on DataException {
+      rethrow;
     } on Exception {
       throw const DataException(null, [
         'Couldn’t reach the game’s files. Check the connection and try again.',
