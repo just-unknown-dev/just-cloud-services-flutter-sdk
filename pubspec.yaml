@@ -22,7 +22,6 @@ dependencies:
     sdk: flutter
   http: ^1.6.0
   # The player's session on phones, encrypted, in a folder of its own.
-  # pubspec_overrides.yaml takes the engine workspace's copy.
   just_storage: ^2.0.0
   # The running app's package and signing certificate, or bundle ID, sent
   # with its API key.
