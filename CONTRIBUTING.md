@@ -16,6 +16,7 @@ Thank you for your interest in contributing to the **Just Cloud Services Flutter
 - [Coding Guidelines](#coding-guidelines)
 - [Submitting a Pull Request](#submitting-a-pull-request)
 - [Commit Messages](#commit-messages)
+- [License](#license)
 
 ---
 
@@ -227,3 +228,9 @@ Add JustCloudFriends: follows, friends, blocks, feed and friends board
 Fix JustCloudSync losing a currency change made before sign-in
 JustCloudAnalytics: drop a kept queue it can't read
 ```
+
+---
+
+## License
+
+By contributing to the Just Cloud Services Flutter SDK you agree that your contributions will be licensed under the [BSD-3-Clause License](LICENSE).
