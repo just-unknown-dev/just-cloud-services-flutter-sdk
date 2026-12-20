@@ -1,12 +1,11 @@
-/// Leaderboards in the cloud, as the engine's `LeaderboardManager` reaches
-/// them (docs/design/cloud-data-leaderboards.md, "Leaderboards").
+/// Leaderboards in the cloud (docs/design/cloud-data-leaderboards.md,
+/// "Leaderboards").
 library;
 
 import 'package:http/http.dart' as http;
-import 'package:just_game_services/just_game_services.dart';
 
 import 'data_api.dart';
-import 'just_cloud_auth_provider.dart';
+import 'just_cloud_auth.dart';
 
 /// A leaderboard, as its game's developer set it up in the dashboard.
 class CloudBoard {
@@ -38,7 +37,7 @@ class CloudBoard {
     ends: timeOf(json, 'ends'),
   );
 
-  /// Its id: `LeaderboardDefinition.id` in the game.
+  /// Its id, as the developer gave it in the dashboard.
   final String id;
   final String name;
 
@@ -198,68 +197,39 @@ class BoardPage {
   final String? next;
 }
 
-/// Just Cloud Services' leaderboards for the engine's `LeaderboardManager`:
+/// A game's leaderboards in Just Cloud Services, for its signed-in player:
 ///
 /// ```dart
-/// final boards = JustCloudLeaderboardProvider(players);
-/// LeaderboardManager()
-///   ..define(const LeaderboardDefinition(id: 'high-scores'))
-///   ..registerProvider(boards);
-/// engine.leaderboard.submitScore('high-scores', 1200);
+/// final boards = JustCloudLeaderboards(auth);
+/// await boards.submit('high-scores', 1200);
+/// final top = await boards.top('high-scores');
 /// ```
 ///
 /// A board's id is the one its developer gave it in the dashboard:
-/// lowercase letters, digits, `_` and `-`. There is no built-in screen, so
-/// `showLeaderboard` does nothing: draw the scores [top] and [myScore]
-/// return. Calls throw [DataException]; the manager reports what its own
-/// calls throw.
-class JustCloudLeaderboardProvider implements LeaderboardProvider {
+/// lowercase letters, digits, `_` and `-`. There is no built-in screen:
+/// draw the scores [top] and [myScore] return. Calls throw
+/// [DataException].
+///
+/// Just Game Engine games give it to just_game_services'
+/// `JustCloudLeaderboardProvider`, for the engine's `LeaderboardManager`.
+class JustCloudLeaderboards {
   /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
   /// `JUST_CLOUD_DATA_API`. Calls send [auth]'s API key.
-  JustCloudLeaderboardProvider(
-    JustCloudAuthProvider auth, {
+  JustCloudLeaderboards(
+    JustCloudAuth auth, {
     String? apiUrl,
     http.Client? client,
   }) : _api = DataApi(auth, apiUrl: apiUrl, client: client);
 
   /// For tests: calls through [api].
-  JustCloudLeaderboardProvider.using(DataApi api) : _api = api;
+  JustCloudLeaderboards.using(DataApi api) : _api = api;
 
   final DataApi _api;
 
-  // ── LeaderboardProvider ───────────────────────────────────────────────────
-
-  @override
-  Future<void> initialize() async {}
-
-  @override
-  Future<void> submitScore(LeaderboardDefinition leaderboard, int score) =>
-      submit(leaderboard.id, score);
-
-  /// The top [limit] of the current period. A score past the 1,000th has
-  /// rank 0.
-  @override
-  Future<List<LeaderboardEntry>> getTopScores(
-    LeaderboardDefinition leaderboard, {
-    int limit = 10,
-  }) async => [
-    for (final row in (await top(leaderboard.id, limit: limit)).scores)
-      LeaderboardEntry(
-        playerId: row.player,
-        displayName: row.name,
-        score: row.score,
-        rank: row.rank ?? 0,
-      ),
-  ];
-
-  /// Does nothing: there is no built-in screen.
-  @override
-  Future<void> showLeaderboard(LeaderboardDefinition leaderboard) async {}
-
-  @override
+  /// Lets go of the HTTP client it made; a client it was given stays open.
   Future<void> dispose() async => _api.close();
 
-  // ── Beyond LeaderboardProvider ────────────────────────────────────────────
+  // ── Boards and scores ──────────────────────────────────────────────────────
 
   /// The game's leaderboards, every page of them. A game with many (one per
   /// level or per game in a list, say) reads them with [boardsPage] as it

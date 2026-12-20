@@ -7,7 +7,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import 'data_api.dart';
-import 'just_cloud_auth_provider.dart';
+import 'just_cloud_auth.dart';
 import 'storage.dart';
 
 /// One of the player's files.
@@ -100,7 +100,7 @@ class JustCloudPlayerFiles {
   /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
   /// `JUST_CLOUD_DATA_API`. Calls send [auth]'s API key.
   JustCloudPlayerFiles(
-    JustCloudAuthProvider auth, {
+    JustCloudAuth auth, {
     String? apiUrl,
     http.Client? client,
   }) : _api = DataApi(auth, apiUrl: apiUrl, client: client);

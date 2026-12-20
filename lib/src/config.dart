@@ -7,7 +7,7 @@ const cloudRoot = 'cloudservices.justunknown.com';
 
 /// The players API's address, the players function's URL. Set it with
 /// `--dart-define=JUST_CLOUD_PLAYERS_API=https://…/`, or give it to
-/// `JustCloudAuthProvider(apiUrl: …)`. `JustCloud.initialize`'s options
+/// `JustCloudAuth(apiUrl: …)`. `JustCloud.initialize`'s options
 /// take its place.
 const playersApiUrl = String.fromEnvironment('JUST_CLOUD_PLAYERS_API');
 
@@ -21,7 +21,7 @@ const dataApiUrl = String.fromEnvironment('JUST_CLOUD_DATA_API');
 /// The players' Google OAuth client ID (not the Studio's), for Google
 /// sign-in. Set it with
 /// `--dart-define=JUST_CLOUD_PLAYERS_GOOGLE_CLIENT_ID=…`, or give it to
-/// `JustCloudAuthProvider(googleClientId: …)`. `JustCloud.initialize`'s
+/// `JustCloudAuth(googleClientId: …)`. `JustCloud.initialize`'s
 /// options take its place.
 const playersGoogleClientId = String.fromEnvironment(
   'JUST_CLOUD_PLAYERS_GOOGLE_CLIENT_ID',
@@ -30,7 +30,7 @@ const playersGoogleClientId = String.fromEnvironment(
 /// The app's API key, for a build without a config
 /// (docs/design/apps-app-check.md, "API keys"). Set it with
 /// `--dart-define=JUST_CLOUD_API_KEY=jcs_…`, or give it to
-/// `JustCloudAuthProvider(apiKey: …)`. `JustCloud.initialize`'s options
+/// `JustCloudAuth(apiKey: …)`. `JustCloud.initialize`'s options
 /// take its place. It isn't a secret: it ships in the game.
 const apiKey = String.fromEnvironment('JUST_CLOUD_API_KEY');
 

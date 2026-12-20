@@ -5,7 +5,7 @@ library;
 import 'package:http/http.dart' as http;
 
 import 'data_api.dart';
-import 'just_cloud_auth_provider.dart';
+import 'just_cloud_auth.dart';
 
 /// A player's name in a game.
 class PlayerName {
@@ -31,11 +31,8 @@ class PlayerName {
 class JustCloudNames {
   /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
   /// `JUST_CLOUD_DATA_API`. Calls send [auth]'s API key.
-  JustCloudNames(
-    JustCloudAuthProvider auth, {
-    String? apiUrl,
-    http.Client? client,
-  }) : _api = DataApi(auth, apiUrl: apiUrl, client: client);
+  JustCloudNames(JustCloudAuth auth, {String? apiUrl, http.Client? client})
+    : _api = DataApi(auth, apiUrl: apiUrl, client: client);
 
   /// For tests: calls through [api].
   JustCloudNames.using(DataApi api) : _api = api;

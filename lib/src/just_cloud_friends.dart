@@ -8,7 +8,7 @@ import 'dart:collection';
 import 'package:http/http.dart' as http;
 
 import 'data_api.dart';
-import 'just_cloud_auth_provider.dart';
+import 'just_cloud_auth.dart';
 import 'just_cloud_community.dart';
 import 'just_cloud_leaderboards.dart';
 
@@ -283,11 +283,8 @@ class FriendsBoard {
 class JustCloudFriends {
   /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
   /// `JUST_CLOUD_DATA_API`. Calls send [auth]'s API key.
-  JustCloudFriends(
-    JustCloudAuthProvider auth, {
-    String? apiUrl,
-    http.Client? client,
-  }) : _api = DataApi(auth, apiUrl: apiUrl, client: client);
+  JustCloudFriends(JustCloudAuth auth, {String? apiUrl, http.Client? client})
+    : _api = DataApi(auth, apiUrl: apiUrl, client: client);
 
   /// For tests: calls through [api].
   JustCloudFriends.using(DataApi api) : _api = api;

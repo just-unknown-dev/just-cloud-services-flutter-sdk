@@ -11,7 +11,7 @@ import 'fake_players.dart';
 void main() {
   late FakePlayers players;
   late FakeData server;
-  late JustCloudAuthProvider auth;
+  late JustCloudAuth auth;
   late Map<String, String> ids;
 
   DataApi api({http.Client? client}) => DataApi(
@@ -67,7 +67,7 @@ void main() {
   setUp(() async {
     players = FakePlayers();
     server = FakeData(players);
-    auth = JustCloudAuthProvider(
+    auth = JustCloudAuth(
       game: 'dustline',
       apiUrl: 'https://players.example/',
       sessions: MemorySessionStore(),

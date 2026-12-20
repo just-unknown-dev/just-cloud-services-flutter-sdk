@@ -43,7 +43,7 @@ Matcher _refused(int? status, [Object? message]) => throwsA(
 void main() {
   late FakePlayers players;
   late FakeData server;
-  late JustCloudAuthProvider auth;
+  late JustCloudAuth auth;
   late List<Duration> waits;
 
   DataApi api({http.Client? client}) => DataApi(
@@ -57,7 +57,7 @@ void main() {
     players = FakePlayers();
     server = FakeData(players);
     waits = [];
-    auth = JustCloudAuthProvider(
+    auth = JustCloudAuth(
       game: 'dustline',
       apiUrl: 'https://players.example/',
       sessions: MemorySessionStore(),
@@ -709,7 +709,7 @@ void main() {
       final mine = JustCloudSharedFiles.using(api());
       final file = await mine.upload('Level', [1]);
 
-      final other = JustCloudAuthProvider(
+      final other = JustCloudAuth(
         game: 'dustline',
         apiUrl: 'https://players.example/',
         sessions: MemorySessionStore(),

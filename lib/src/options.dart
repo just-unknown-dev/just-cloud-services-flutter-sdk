@@ -20,7 +20,7 @@ import 'config_file.dart';
 /// import 'just_cloud_options.dart';
 ///
 /// JustCloud.initialize(DefaultJustCloudOptions.currentPlatform);
-/// final players = JustCloudAuthProvider();
+/// final players = JustCloudAuth();
 /// ```
 ///
 /// With a config for each environment (`just_cloud_services.dev.json` beside

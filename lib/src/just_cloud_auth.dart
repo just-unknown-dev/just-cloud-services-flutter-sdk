@@ -1,5 +1,4 @@
-/// Player accounts for just_game_engine games, through the engine's
-/// `AuthManager`.
+/// Player accounts: a game's players signed in to Just Cloud Services.
 library;
 
 import 'dart:async';
@@ -7,7 +6,6 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:just_game_services/just_game_services.dart';
 
 import 'address.dart';
 import 'google/google.dart';
@@ -21,22 +19,21 @@ import 'session_store.dart';
 ///
 /// ```dart
 /// JustCloud.initialize(DefaultJustCloudOptions.currentPlatform);
-/// final players = JustCloudAuthProvider();
-/// final engine = Engine(
-///   config: EngineConfig(
-///     services: [AuthManager()..registerProvider(players)],
-///   ),
-/// );
-/// await engine.initialize();
-/// final user = await engine.auth.signIn(); // the kept player, or a new anonymous one
+/// final auth = JustCloudAuth();
+/// await auth.initialize();
+/// final player = await auth.signIn(); // the kept player, or a new anonymous one
 /// ```
 ///
 /// The game's developer adds Player accounts to its project first, in the
 /// dashboard. [signIn] resumes the player kept on this device, or makes an
 /// anonymous one. The rest — Google, usernames, linking, deleting — are
 /// methods of this class; they throw [PlayersException] with words a game
-/// can show.
-class JustCloudAuthProvider implements AuthProvider {
+/// can show. The other classes (data, leaderboards, files and the rest)
+/// take it, and call as its signed-in [player].
+///
+/// Just Game Engine games give it to just_game_services'
+/// `JustCloudAuthProvider`, for the engine's `AuthManager`.
+class JustCloudAuth {
   /// [game] is its name on Play (its subdomain). It, [apiUrl],
   /// [googleClientId] and [apiKey] default to `JustCloud.initialize`'s
   /// options, then to the `--dart-define`s (`JUST_CLOUD_PLAYERS_API`,
@@ -44,7 +41,7 @@ class JustCloudAuthProvider implements AuthProvider {
   /// options' key only for the options' game. Without a game either way,
   /// it throws a [StateError]. Sessions are kept in [sessions]: unless
   /// given, [defaultSessionStore]'s, encrypted on Android and iOS.
-  JustCloudAuthProvider({
+  JustCloudAuth({
     String? game,
     String? apiUrl,
     String? googleClientId,
@@ -54,7 +51,7 @@ class JustCloudAuthProvider implements AuthProvider {
     GoogleSignIn? google,
     DateTime Function()? now,
   }) : this._(
-         gameOr(game, 'JustCloudAuthProvider'),
+         gameOr(game, 'JustCloudAuth'),
          apiUrl: apiUrl,
          googleClientId: googleClientId,
          apiKey: apiKey,
@@ -64,7 +61,7 @@ class JustCloudAuthProvider implements AuthProvider {
          now: now,
        );
 
-  JustCloudAuthProvider._(
+  JustCloudAuth._(
     this.game, {
     required String? apiUrl,
     required String? googleClientId,
@@ -116,7 +113,7 @@ class JustCloudAuthProvider implements AuthProvider {
   PlayersApi get _api {
     if (apiUrl.isEmpty) {
       throw StateError(
-        'The players API has no address: give JustCloudAuthProvider an '
+        'The players API has no address: give JustCloudAuth an '
         'apiUrl, or build with --dart-define=JUST_CLOUD_PLAYERS_API=<url>.',
       );
     }
@@ -131,12 +128,11 @@ class JustCloudAuthProvider implements AuthProvider {
   GoogleSignIn get _googleSignIn =>
       _google ??= createGoogleSignIn(game: game, clientId: googleClientId);
 
-  // ── AuthProvider ──────────────────────────────────────────────────────────
+  // ── Signing in ─────────────────────────────────────────────────────────────
 
   /// On the web, finishes a Google sign-in or link that left the page for
   /// Google's: the answer is in the address. Its problems go in
   /// [googleError]. Anywhere else, nothing to do until [signIn].
-  @override
   Future<void> initialize() async {
     final GoogleAnswer? answer;
     try {
@@ -157,14 +153,13 @@ class JustCloudAuthProvider implements AuthProvider {
   /// session has ended, an anonymous player is replaced by a new one (theirs
   /// can't be reached any more); any other is a [PlayersException] (401), and
   /// the game asks them to sign in.
-  @override
-  Future<AuthUser?> signIn() async {
-    if (player.value != null) return currentUser;
+  Future<Player> signIn() async {
+    if (player.value case final signedIn?) return signedIn;
     final kept = await _kept();
     if (kept != null) {
       try {
         await _signedIn(await _api.refresh(kept.token));
-        return currentUser;
+        return player.value!;
       } on PlayersException catch (e) {
         if (e.status != 401) rethrow;
         await _sessions.delete(_key);
@@ -172,14 +167,13 @@ class JustCloudAuthProvider implements AuthProvider {
       }
     }
     await _signedIn(await _api.anonymous());
-    return currentUser;
+    return player.value!;
   }
 
   /// Ends this device's session. An anonymous player can't come back.
   /// Never throws: the player is signed out here even when the players API
   /// can't be reached, or has no address, and the session runs out on its
   /// own.
-  @override
   Future<void> signOut() async {
     final kept = await _kept();
     _forget();
@@ -193,27 +187,10 @@ class JustCloudAuthProvider implements AuthProvider {
     }
   }
 
-  @override
+  /// Whether a player is signed in: [player] has one.
   bool get isSignedIn => player.value != null;
 
-  /// [AuthUser.uid] is the player ID; [AuthUser.displayName] "Player" and
-  /// the first 6 characters of the ID in capitals ("Player ABC234"), the
-  /// name leaderboards show until the player chooses one. Never their
-  /// username, which is half of how they sign in: for the name they chose,
-  /// read [JustCloudNames.name].
-  @override
-  AuthUser? get currentUser {
-    final p = player.value;
-    if (p == null) return null;
-    return AuthUser(
-      uid: p.id,
-      // The data API's default name (its names.ts, defaultName).
-      displayName: 'Player ${p.id.substring(0, 6).toUpperCase()}',
-      platform: AuthPlatform.none,
-    );
-  }
-
-  @override
+  /// Lets go of the HTTP client it made; a client it was given stays open.
   Future<void> dispose() async {
     if (_ownsClient) {
       _client?.close();
@@ -221,7 +198,7 @@ class JustCloudAuthProvider implements AuthProvider {
     }
   }
 
-  // ── Beyond AuthProvider ───────────────────────────────────────────────────
+  // ── Other ways in, linking and deleting ────────────────────────────────────
 
   /// Signs in as a Google account's player in this game, or makes one. On
   /// the web the page leaves for Google's and this never completes: the

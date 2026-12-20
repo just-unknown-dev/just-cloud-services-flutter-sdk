@@ -7,7 +7,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'data_api.dart';
-import 'just_cloud_auth_provider.dart';
+import 'just_cloud_auth.dart';
 import 'just_cloud_data.dart';
 import 'player_text.dart';
 import 'storage.dart';
@@ -61,7 +61,7 @@ enum CommunityReportReason {
 }
 
 /// A community game's board, which the server makes with the game: its
-/// scores go through [JustCloudLeaderboardProvider] as any board's, by [id].
+/// scores go through [JustCloudLeaderboards] as any board's, by [id].
 /// Players' best is kept, it never resets, and a player scores at most once
 /// every 2 seconds.
 class CommunityBoard {
@@ -300,11 +300,8 @@ class CommunitySavedGame {
 class JustCloudCommunity {
   /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
   /// `JUST_CLOUD_DATA_API`. Calls send [auth]'s API key.
-  JustCloudCommunity(
-    JustCloudAuthProvider auth, {
-    String? apiUrl,
-    http.Client? client,
-  }) : _api = DataApi(auth, apiUrl: apiUrl, client: client);
+  JustCloudCommunity(JustCloudAuth auth, {String? apiUrl, http.Client? client})
+    : _api = DataApi(auth, apiUrl: apiUrl, client: client);
 
   /// For tests: calls through [api].
   JustCloudCommunity.using(DataApi api) : _api = api;

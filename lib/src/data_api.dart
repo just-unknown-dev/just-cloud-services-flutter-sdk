@@ -11,7 +11,7 @@ import 'package:http/http.dart' as http;
 
 import 'address.dart';
 import 'app_identity.dart';
-import 'just_cloud_auth_provider.dart';
+import 'just_cloud_auth.dart';
 import 'options.dart';
 import 'players_api.dart';
 
@@ -67,7 +67,7 @@ class DataApi {
        _ownsClient = client == null,
        _wait = wait ?? Future<void>.delayed;
 
-  final JustCloudAuthProvider auth;
+  final JustCloudAuth auth;
   final String apiUrl;
   final bool _ownsClient;
   final Future<void> Function(Duration) _wait;

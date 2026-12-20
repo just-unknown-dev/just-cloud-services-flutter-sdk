@@ -18,7 +18,7 @@ abstract interface class SessionStore {
   Future<void> delete(String key);
 }
 
-/// The store `JustCloudAuthProvider` keeps sessions in unless it's given
+/// The store `JustCloudAuth` keeps sessions in unless it's given
 /// one: an [EncryptedSessionStore] on Android and iOS, and a
 /// [SharedPreferencesSessionStore] everywhere else.
 SessionStore defaultSessionStore() =>

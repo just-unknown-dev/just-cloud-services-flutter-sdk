@@ -1,37 +1,5 @@
-# The engine workspace's packages: just_game_services, and the engine's
-# packages as just_game_services itself resolves them. Not published.
+# The engine workspace's just_storage, which keeps the player's session on
+# phones. Not published.
 dependency_overrides:
-  just_game_services:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_game_services
-  just_game_engine:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_game_engine
-  just_graphics_engine:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_graphics_engine
-  just_audio_engine:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_audio_engine
-  just_game_engine_formats:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_game_engine_formats
-  just_box_2d:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_box_2d
-  just_physics_engine:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_physics_engine
-  just_jolt:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_jolt
-  just_inputs:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_inputs
-  just_gamepads:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_gamepads
-  just_tiled:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_tiled
-  just_deflate:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_deflate
-  just_dart:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_dart
-  just_zstd:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_zstd
-  just_signals:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_signals
   just_storage:
     path: ../../JustGameEngine/just_game_engine_workspace/packages/just_storage
-  just_database:
-    path: ../../JustGameEngine/just_game_engine_workspace/packages/just_database

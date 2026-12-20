@@ -45,7 +45,7 @@ class _Endless {
 void main() {
   late FakePlayers players;
   late FakeData server;
-  late JustCloudAuthProvider auth;
+  late JustCloudAuth auth;
 
   DataApi api({http.Client? client}) => DataApi(
     auth,
@@ -57,7 +57,7 @@ void main() {
   setUp(() async {
     players = FakePlayers();
     server = FakeData(players);
-    auth = JustCloudAuthProvider(
+    auth = JustCloudAuth(
       game: 'dustline',
       apiUrl: 'https://players.example/',
       sessions: MemorySessionStore(),
@@ -109,7 +109,7 @@ void main() {
 
     test('no sign-in goes to an http address', () async {
       final calls = <Uri>[];
-      final plain = JustCloudAuthProvider(
+      final plain = JustCloudAuth(
         game: 'dustline',
         apiUrl: 'http://players.example/',
         sessions: MemorySessionStore(),

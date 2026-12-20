@@ -1,5 +1,5 @@
 name: just_cloud_services_flutter_sdk
-description: "Just Cloud Services for Just Game Engine games: player accounts, cloud data, leaderboards, files, community games, comments, friends, remote config and analytics."
+description: "Just Cloud Services for Flutter apps and games: player accounts, cloud data, leaderboards, files, community games, comments, friends, remote config and analytics."
 version: 1.3.0
 homepage: https://cloudservices.justunknown.com/
 repository: https://github.com/just-unknown-dev/just-cloud-services-flutter-sdk
@@ -14,18 +14,15 @@ topics:
 
 environment:
   sdk: ^3.11.0
-  # just_game_services needs Flutter 3.47.1.
+  # just_storage needs Flutter 3.47.1.
   flutter: ">=3.47.1"
 
 dependencies:
   flutter:
     sdk: flutter
   http: ^1.6.0
-  just_game_engine: ^2.1.0
-  # The interfaces the SDK implements (AuthProvider, LeaderboardProvider);
-  # pubspec_overrides.yaml takes the engine workspace's copy.
-  just_game_services: ^0.1.0
   # The player's session on phones, encrypted, in a folder of its own.
+  # pubspec_overrides.yaml takes the engine workspace's copy.
   just_storage: ^2.0.0
   # The running app's package and signing certificate, or bundle ID, sent
   # with its API key.

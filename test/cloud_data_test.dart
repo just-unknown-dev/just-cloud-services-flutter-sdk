@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:just_cloud_services_flutter_sdk/just_cloud_services_flutter_sdk.dart';
-import 'package:just_game_services/just_game_services.dart';
 
 import 'fake_data.dart';
 import 'fake_players.dart';
@@ -10,7 +9,7 @@ import 'fake_players.dart';
 void main() {
   late FakePlayers players;
   late FakeData server;
-  late JustCloudAuthProvider auth;
+  late JustCloudAuth auth;
   late List<Duration> waits;
 
   DataApi api({http.Client? client}) => DataApi(
@@ -24,7 +23,7 @@ void main() {
     players = FakePlayers();
     server = FakeData(players);
     waits = [];
-    auth = JustCloudAuthProvider(
+    auth = JustCloudAuth(
       game: 'dustline',
       apiUrl: 'https://players.example/',
       sessions: MemorySessionStore(),
@@ -167,7 +166,7 @@ void main() {
   test(
     'leaderboards: boards, sending scores, the top, the player\'s place',
     () async {
-      final boards = JustCloudLeaderboardProvider.using(api());
+      final boards = JustCloudLeaderboards.using(api());
       server.board('high-scores');
       final me = players.access.values.first;
       server.scores['high-scores'] = {'a' * 26: 900, 'b' * 26: 500};
@@ -215,7 +214,7 @@ void main() {
   test(
     'leaderboards: a page at a time by ID; boards() follows the pages',
     () async {
-      final boards = JustCloudLeaderboardProvider.using(api());
+      final boards = JustCloudLeaderboards.using(api());
       for (var i = 0; i < 250; i++) {
         server.board('b${'$i'.padLeft(3, '0')}');
       }
@@ -234,18 +233,4 @@ void main() {
       expect(server.calls.where((c) => c.startsWith('GET boards?')).length, 5);
     },
   );
-
-  test("it's the engine's LeaderboardManager's provider", () async {
-    final boards = JustCloudLeaderboardProvider.using(api());
-    server.board('high-scores');
-    const definition = LeaderboardDefinition(id: 'high-scores');
-    await boards.initialize();
-    await boards.submitScore(definition, 1200);
-    final entries = await boards.getTopScores(definition);
-    expect(entries.single.score, 1200);
-    expect(entries.single.rank, 1);
-    expect(entries.single.displayName, startsWith('Player '));
-    await boards.showLeaderboard(definition);
-    await boards.dispose();
-  });
 }

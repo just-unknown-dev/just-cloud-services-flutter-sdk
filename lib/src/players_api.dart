@@ -63,6 +63,14 @@ class Player {
   bool get isAnonymous =>
       methods.isEmpty ||
       (methods.length == 1 && methods.first == SignInMethod.anonymous);
+
+  /// "Player" and the first 6 characters of [id] in capitals ("Player
+  /// ABC234"): the name leaderboards show until the player chooses one.
+  /// Never their [username], which is half of how they sign in; for the name
+  /// they chose, read `JustCloudNames.name`.
+  String get defaultName =>
+      // The data API's default name (its names.ts, defaultName).
+      'Player ${id.substring(0, 6).toUpperCase()}';
 }
 
 /// The player a link answers with: from Just Cloud Services 1.2.0, with an

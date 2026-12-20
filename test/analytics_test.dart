@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_cloud_services_flutter_sdk/just_cloud_services_flutter_sdk.dart';
-import 'package:just_game_engine/just_game_engine.dart';
 
 import 'fake_data.dart';
 import 'fake_players.dart';
@@ -33,7 +32,7 @@ void main() {
 
   late FakePlayers players;
   late FakeData server;
-  late JustCloudAuthProvider auth;
+  late JustCloudAuth auth;
   late MemorySessionStore store;
   late DateTime clock;
   late StreamController<AppLifecycleState> lifecycle;
@@ -70,7 +69,7 @@ void main() {
     clock = DateTime.utc(2026, 12, 15, 10);
     lifecycle = StreamController.broadcast();
     made = [];
-    auth = JustCloudAuthProvider(
+    auth = JustCloudAuth(
       game: 'dustline',
       apiUrl: 'https://players.example/',
       sessions: MemorySessionStore(),
@@ -357,7 +356,7 @@ void main() {
     'flush never throws, and stop always finishes, whatever fails',
     () async {
       final sessions = _FailingStore();
-      final flaky = JustCloudAuthProvider(
+      final flaky = JustCloudAuth(
         game: 'dustline',
         apiUrl: 'https://players.example/',
         sessions: sessions,
@@ -579,16 +578,15 @@ void main() {
     expect(a.queued, 0);
   });
 
-  test("an engine service that follows the app's lifecycle", () async {
+  test("between start and stop it follows the app's lifecycle", () async {
     final a = JustCloudAnalytics(
       auth,
       apiUrl: 'https://data.example',
       client: server.client,
       store: store,
     );
-    final engine = Engine(config: EngineConfig(services: [a]));
-    addTearDown(engine.dispose);
-    await engine.initialize();
+    addTearDown(a.stop);
+    await a.start();
     expect(a.queued, 1);
     await a.start(); // once
     expect(a.queued, 1);
@@ -601,8 +599,8 @@ void main() {
     binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
 
-    // Back within 30 minutes: the same session, ended when the engine stops.
-    await engine.dispose();
+    // Back within 30 minutes: the same session, ended when it stops.
+    await a.stop();
     expect(names(), ['session_start', 'session_end', 'session_end']);
     await a.stop(); // once
     expect(posts(), 2);

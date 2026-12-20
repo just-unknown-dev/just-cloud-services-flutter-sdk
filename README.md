@@ -1,13 +1,12 @@
 # Just Cloud Services Flutter SDK
 
-Just Cloud Services for games made with Just Game Engine: player accounts (a
-game signs its players in, and gets a player ID to keep their progress
-under), and with the same sign-in, the player's data in the cloud, display
-names, leaderboards, keeping the engine's achievements, currency and
-inventory in the cloud, player files, shared files, games players make
-(community games), comments on games, friends, follows and blocks, and
-analytics; and the game's own
-files, which need no sign-in.
+Just Cloud Services for Flutter apps and games: player accounts (a game
+signs its players in, and gets a player ID to keep their progress under),
+and with the same sign-in, the player's data in the cloud, display names,
+leaderboards, player files, shared files, games players make (community
+games), comments on games, friends, follows and blocks, remote config and
+analytics; and the game's own files, which need no sign-in. It needs no game
+engine.
 
 Each service is explained in the
 [Just Cloud Services docs](https://cloudservices.justunknown.com/docs/).
@@ -20,8 +19,17 @@ Games not made with Flutter call the
 flutter pub add just_cloud_services_flutter_sdk
 ```
 
-It needs Flutter 3.47.1 or newer, and works with `just_game_engine` 2.1 or
-newer through `just_game_services`.
+It needs Flutter 3.47.1 or newer.
+
+### Just Game Engine games
+
+[just_game_services](https://pub.dev/packages/just_game_services) connects
+this package to the engine's services: `JustCloudAuthProvider` for its
+`AuthManager`, `JustCloudLeaderboardProvider` for its `LeaderboardManager`,
+`JustCloudAnalyticsService`, which the engine starts and stops, and
+`JustCloudSync`, which keeps the engine's achievements, currency and
+inventory in the cloud. Its README says which versions of this package each
+of its releases supports.
 
 ## Before a game can sign players in
 
@@ -65,7 +73,7 @@ web app's addresses. Then:
    ```
 
    Every class takes the game, the APIs' addresses, the Google client ID and
-   the API key from it, so `JustCloudAuthProvider()` and `JustCloudFiles()`
+   the API key from it, so `JustCloudAuth()` and `JustCloudFiles()`
    need no `game:`. On a platform the project has no app for,
    `currentPlatform` throws an `UnsupportedError` that says so.
 
@@ -158,31 +166,23 @@ and download its config again.
 
 ```dart
 import 'package:just_cloud_services_flutter_sdk/just_cloud_services_flutter_sdk.dart';
-import 'package:just_game_services/just_game_services.dart';
 
 import 'just_cloud_options.dart';
 
 JustCloud.initialize(DefaultJustCloudOptions.currentPlatform);
-final players = JustCloudAuthProvider(); // or JustCloudAuthProvider(game: 'dustline')
-
-final engine = Engine(
-  config: EngineConfig(
-    services: [AuthManager()..registerProvider(players)],
-  ),
-);
-await engine.initialize();
+final auth = JustCloudAuth(); // or JustCloudAuth(game: 'dustline')
+await auth.initialize(); // on the web, finishes a Google sign-in
 
 // The player kept on this device, or a new anonymous one.
-final user = await engine.auth.signIn();
-print(user?.uid); // the player ID
+final player = await auth.signIn();
+print(player.id); // the player ID
 ```
 
-`engine.auth.signIn()` reports failures as `null`. Call the provider itself to
-get the reason: its methods throw `PlayersException`, whose `message` is
-written for players. Refusals a game may handle differently carry a `code`
-too (`taken`, `locked`, `sign-up-limit`, `accounts-off`, `api-key-invalid`
-and others), which, unlike the words, never changes. `engine.auth.currentUser.displayName` is
-"Player" and the start of the ID ("Player ABC234"), never the username:
+Its methods throw `PlayersException`, whose `message` is written for
+players. Refusals a game may handle differently carry a `code` too (`taken`,
+`locked`, `sign-up-limit`, `accounts-off`, `api-key-invalid` and others),
+which, unlike the words, never changes. A player's `defaultName` is "Player"
+and the start of their ID ("Player ABC234"), never the username:
 `JustCloudNames` has the name the player chose.
 
 | Method | Does |
@@ -216,8 +216,8 @@ more apart, except a Google sign-in or link and a password change.
 The page leaves for Google's and comes back through
 `https://cloudservices.justunknown.com/players/google/`, which sends it on to
 the game's own site and to no other. `signInWithGoogle()` never completes
-there: the next `initialize()` (when the engine starts) finishes it, and puts
-any problem in `players.googleError` for the game to show. Running locally
+there: the next `initialize()` (when the game starts) finishes it, and puts
+any problem in `auth.googleError` for the game to show. Running locally
 with `flutter run -d chrome`, it comes back to `http://localhost:{port}/`.
 
 Desktop and mobile games open Google in the browser, which comes back
@@ -238,7 +238,7 @@ flutter run --dart-define=JUST_CLOUD_PLAYERS_API=https://…/ \
 ```
 
 ```dart
-JustCloudAuthProvider(game: 'dustline', apiUrl: '…', googleClientId: '…', apiKey: 'jcs_…');
+JustCloudAuth(game: 'dustline', apiUrl: '…', googleClientId: '…', apiKey: 'jcs_…');
 ```
 
 What a class is given comes first, then `JustCloud.initialize`'s options, then
@@ -268,8 +268,8 @@ player starts over after a reinstall or on a new phone.
 
 ## Cloud data, names and leaderboards
 
-These call the data API with the signed-in player's access token, and the
-provider's API key: sign in first. Its address comes from
+These call the data API with the signed-in player's access token, and
+`JustCloudAuth`'s API key: sign in first. Its address comes from
 `JustCloud.initialize`'s options; without them, give it at build time, or to
 each class:
 
@@ -285,7 +285,7 @@ its message says how long to wait.
 ### The player's data
 
 ```dart
-final data = JustCloudData(players);
+final data = JustCloudData(auth);
 final version = await data.set('progress', {'level': 3});
 final progress = await data.get('progress'); // value, version, updated
 ```
@@ -310,7 +310,7 @@ minute. A busy cloud is a 503, which the SDK tries again on its own.
 
 ### Names
 
-`JustCloudNames(players)`: `name()` and `setName('Ana')`. A name is 3–20
+`JustCloudNames(auth)`: `name()` and `setName('Ana')`. A name is 3–20
 letters, digits, spaces, `_`, `.` or `-`, in any script; rude ones are
 refused, it changes at most once a minute, and until the player chooses one
 it's "Player" and the start of their ID (so names like "Player ABC234" are
@@ -323,22 +323,12 @@ is higher or lower better, best or latest score, when it resets, the range
 of scores and how often a player may send one).
 
 ```dart
-final boards = JustCloudLeaderboardProvider(players);
-final engine = Engine(
-  config: EngineConfig(
-    services: [
-      LeaderboardManager()
-        ..define(const LeaderboardDefinition(id: 'high-scores'))
-        ..registerProvider(boards),
-    ],
-  ),
-);
-engine.leaderboard.submitScore('high-scores', 1200);
+final boards = JustCloudLeaderboards(auth);
+await boards.submit('high-scores', 1200);
+final top = await boards.top('high-scores');
 ```
 
-The manager's `submitScore` and `getTopScores` go through it;
-`showLeaderboard` does nothing, as there's no built-in screen. The provider
-itself has more:
+There's no built-in screen: the game draws what these return.
 
 | Method | Does |
 |---|---|
@@ -347,42 +337,6 @@ itself has more:
 | `top(board, period:, limit:)` | The top 1–100 of `current`, `previous`, `all` or a period like `2026-W50` |
 | `previousTop(board)` | Yesterday's, last week's or last month's winners |
 | `myScore(board, around:)` | The player's rank (up to 1,000; past that, none), with up to 10 scores either side |
-
-### Keeping the engine's services
-
-`JustCloudSync` keeps the engine's achievements, currency and inventory under
-the player's `jcs.services` key. List it after the services it keeps:
-
-```dart
-final engine = Engine(
-  config: EngineConfig(
-    services: [
-      AuthManager()..registerProvider(players),
-      AchievementManager()..define(…),
-      CurrencyManager(),
-      InventoryManager(),
-      JustCloudSync(players),
-    ],
-  ),
-);
-await engine.initialize();
-await engine.auth.signIn(); // loads the player's progress
-```
-
-It loads when a player signs in, and saves within 30 seconds of a change,
-when the app is paused or hidden, and on `flush()`. Two devices that each
-earned coins offline end with both; an achievement unlocked on either stays
-unlocked. Call `flush()` before signing out: another player's sign-in on the
-device replaces its progress with theirs from the cloud (the first player's
-stays safe in the cloud). Progress made before syncing was on is added to the
-first player who signs in. Achievements brought from the cloud fire
-`AchievementUnlockedEvent` with `restored: true`, so the game can skip the
-toast. `loadedFor` says whose progress is loaded, and `error` why the last
-save it made on its own failed. It all goes in one value, so up to 16 KB as
-JSON: a few hundred achievements and items.
-
-The cloud copy is only as trustworthy as the device it came from: it backs up
-progress and carries it between devices, and is not an economy.
 
 ## Storage and analytics
 
@@ -433,7 +387,7 @@ the project's players' files together reach 20 GB, uploads are a 507 until
 the developer lowers the quota or deletes some.
 
 ```dart
-final files = JustCloudPlayerFiles(players);
+final files = JustCloudPlayerFiles(auth);
 await files.upload('saves/slot1.bin', bytes); // replaces any file there
 final save = await files.download('saves/slot1.bin');
 final usage = await files.usage(); // bytes, quotaBytes, left
@@ -455,7 +409,7 @@ may break lines) and the owner's display name. Neither may hold tabs, `\r` or
 other control characters. They count against the owner's quota.
 
 ```dart
-final shared = JustCloudSharedFiles(players);
+final shared = JustCloudSharedFiles(auth);
 await shared.upload('Canyon run', levelBytes, description: 'Fast and narrow');
 final page = await shared.list(); // 50 at a time
 final more = await shared.list(cursor: page.next);
@@ -476,20 +430,16 @@ await shared.report(page.files.first.id, ReportReason.offensive);
 `JustCloudAnalytics` sends the game's own events, and sessions by itself:
 `session_start` when the game starts (or comes back after 30 minutes in the
 background) and `session_end` with `seconds` (time in the foreground) when it
-goes to the background or stops. List it in the engine's services:
+goes to the background or stops. Start it when the game starts, and stop it
+when it closes:
 
 ```dart
-final analytics = JustCloudAnalytics(players);
-final engine = Engine(
-  config: EngineConfig(
-    services: [AuthManager()..registerProvider(players), analytics],
-  ),
-);
-await engine.initialize();
+final analytics = JustCloudAnalytics(auth);
+await analytics.start();
 analytics.logEvent('level_complete', {'level': 3, 'stars': 2, 'perfect': true});
+// …
+await analytics.stop();
 ```
-
-Without an engine, call `analytics.start()` and `analytics.stop()`.
 
 - Event and parameter names are 1–40 lowercase letters, digits and `_`,
   starting with a letter; `session_start` and `session_end` are the client's
@@ -533,7 +483,7 @@ account first. Show the player the game's community terms before they
 publish, and send the version they accepted (`JustCloudCommunity.terms`).
 
 ```dart
-final community = JustCloudCommunity(players);
+final community = JustCloudCommunity(auth);
 final game = await community.publish(
   title: 'Canyon run',
   description: 'Three jumps, then a fourth.',
@@ -543,7 +493,7 @@ final game = await community.publish(
 );
 final page = await community.list(); // 50 at a time, newest first
 final played = await community.content(page.games.first.id);
-await boards.submit(game.board!.id, score); // a JustCloudLeaderboardProvider
+await boards.submit(game.board!.id, score); // a JustCloudLeaderboards
 final saves = community.saves(game.id);
 await saves.set('level', 3);
 ```
@@ -584,7 +534,7 @@ no editing, and nothing is pushed: read a thread when the game shows it, and
 `counts` for a feed.
 
 ```dart
-final comments = JustCloudComments(players);
+final comments = JustCloudComments(auth);
 final page = await comments.list('moss_run'); // 20 at a time, newest first
 final liked = await comments.list('moss_run', sort: CommentSort.top);
 await comments.write('moss_run', 'Level 3 took me an hour.');
@@ -622,7 +572,7 @@ Leaderboards). Only players signed in with a username or Google use it
 read a list when the game shows it.
 
 ```dart
-final friends = JustCloudFriends(players);
+final friends = JustCloudFriends(auth);
 await friends.follow(game.creator);
 final atOnce = await friends.request(otherId); // true: they'd asked too
 final waiting = await friends.requests(); // received, 50 at a time
@@ -658,10 +608,10 @@ player's own ID is a 400 `self`, an ID that isn't a player's a 404
 
 ## Develop
 
-`pubspec_overrides.yaml` points `just_game_services` and the engine's
-packages at the engine's workspace, next to this folder
-(`../../JustGameEngine/just_game_engine_workspace`), so a change there can be
-tried here before it's released. The published package leaves it out.
+`pubspec_overrides.yaml` points `just_storage` at the engine's workspace,
+next to this folder (`../../JustGameEngine/just_game_engine_workspace`), so a
+change there can be tried here before it's released. The published package
+leaves it out.
 
 ```text
 flutter pub get

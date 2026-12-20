@@ -45,11 +45,11 @@ Never put passwords, session tokens, access tokens, Google ID tokens or players'
 
 Some bugs belong elsewhere:
 
-- `AuthManager`, `LeaderboardManager`, the engine's achievements, currency and inventory, and the provider interfaces the SDK implements belong to [just_game_services](https://github.com/just-unknown-dev/just-game-services/issues).
+- The engine connection belongs to [just_game_services](https://github.com/just-unknown-dev/just-game-services/issues): `JustCloudAuthProvider`, `JustCloudLeaderboardProvider`, `JustCloudAnalyticsService` and `JustCloudSync`, as do `AuthManager`, `LeaderboardManager` and the engine's achievements, currency and inventory.
 - The server's answers come through as they are: a status, `code` or message that is wrong in itself is the server's. Report it here anyway, with the call and the answer, and the maintainers will move it.
 - A bug in setting up apps, downloading the config or managing environments is the dashboard's. Report it here too, say it's the dashboard's, and the maintainers will move it.
 
-For a feature, open an issue labelled **`enhancement`** that describes the problem it solves and how it should behave. The package's scope is the Flutter side of Just Cloud Services: player accounts through just_game_services' `AuthProvider`, the player's data, names and leaderboards, keeping the engine's services in the cloud, game, player and shared files, community games, comments, friends, remote config, analytics, and the `configure` command. The services themselves run on the Just Cloud Services platform, so a feature that needs the server to do something new needs a change there first. Games not made with Flutter call the [game HTTP API](https://cloudservices.justunknown.com/docs/api/) directly. A change to what the SDK keeps on players' devices, or to what `configure` writes into games, reaches every game that updates, so open the issue first and agree the approach before you write it.
+For a feature, open an issue labelled **`enhancement`** that describes the problem it solves and how it should behave. The package's scope is the Flutter side of Just Cloud Services, for any Flutter app, with no game engine: player accounts, the player's data, names and leaderboards, game, player and shared files, community games, comments, friends, remote config, analytics, and the `configure` command. The services themselves run on the Just Cloud Services platform, so a feature that needs the server to do something new needs a change there first. Games not made with Flutter call the [game HTTP API](https://cloudservices.justunknown.com/docs/api/) directly. A change to what the SDK keeps on players' devices, or to what `configure` writes into games, reaches every game that updates, so open the issue first and agree the approach before you write it.
 
 ---
 
@@ -64,11 +64,11 @@ If you find a way to read or change another player's data, to sign in as someone
 | Tool | Minimum version |
 |------|-----------------|
 | Dart | 3.11.0 |
-| Flutter | 3.47.1, which `just_game_services` needs |
+| Flutter | 3.47.1, which `just_storage` needs |
 
 There is no app to run here: you work on the package and its tests.
 
-The package depends on the Just Game Engine workspace's checkouts through relative paths (see [What the Package Depends On](#what-the-package-depends-on)), so the repositories must sit like this:
+The package depends on one of the Just Game Engine workspace's checkouts, `just_storage`, through a relative path (see [What the Package Depends On](#what-the-package-depends-on)), so the repositories must sit like this:
 
 ```text
 <any folder>/
@@ -77,12 +77,10 @@ The package depends on the Just Game Engine workspace's checkouts through relati
 └── JustGameEngine/
     └── just_game_engine_workspace/         just-game-engine-workspace
         └── packages/
-            ├── just_game_services/
-            ├── just_game_engine/
-            └── …                           every package pubspec.yaml and pubspec_overrides.yaml name
+            └── just_storage/
 ```
 
-Each folder under `packages/` is a repository of its own, named with dashes on GitHub (`just_game_engine` is `just-game-engine`). In a POSIX shell (Git Bash on Windows):
+Each folder under `packages/` is a repository of its own, named with dashes on GitHub (`just_storage` is `just-storage`). In a POSIX shell (Git Bash on Windows):
 
 ```bash
 mkdir JustCloudServices JustGameEngine
@@ -108,9 +106,9 @@ To try a change in a game, add the SDK to the game as a path dependency. Then gi
 
 ## What the Package Depends On
 
-**The engine workspace.** `pubspec.yaml` takes `just_game_services` from pub.dev, and `pubspec_overrides.yaml` points it at the workspace's checkout, with the engine's packages as `just_game_services` itself resolves them. Unlike the engine packages' own override files, this one is committed; pub leaves it out of the published package. Keep its list in step with `just_game_services`' overrides: when those change, change this file the same way. If a change here needs a change in `just_game_services` or an engine package, that change goes in first, and the pull request says which commit of each it needs.
+**The engine workspace.** `pubspec.yaml` takes `just_storage` from pub.dev; it keeps the player's session on phones. `pubspec_overrides.yaml` points it at the workspace's checkout. Unlike the engine packages' own override files, this one is committed; pub leaves it out of the published package. If a change here needs a change in `just_storage`, that change goes in first, and the pull request says which commit it needs.
 
-The SDK implements `just_game_services`' interfaces: `JustCloudAuthProvider` is its `AuthProvider`, and `JustCloudLeaderboardProvider` its `LeaderboardProvider`. `JustCloudSync` and `JustCloudAnalytics` are the engine's `EngineService`s: `JustCloudSync` keeps the `AchievementManager`, `CurrencyManager` and `InventoryManager` in the cloud. A change to those interfaces there can need one here.
+The SDK needs no game engine. Just Game Engine games connect it to the engine through [just_game_services](https://github.com/just-unknown-dev/just-game-services), which depends on this package: its `JustCloudAuthProvider` wraps `JustCloudAuth` for the engine's `AuthManager`, `JustCloudLeaderboardProvider` wraps `JustCloudLeaderboards`, `JustCloudAnalyticsService` starts and stops `JustCloudAnalytics` with the engine, and `JustCloudSync` keeps the engine's achievements, currencies and inventory in the cloud with `JustCloudData`. A change to the public API of those four classes, or of `JustCloudData`, can need a change there; each just_game_services release says which SDK versions it supports.
 
 **The platform.** The SDK is a client of the players API and the data API, which run on the Just Cloud Services platform (`just_cloud_services`). A change in what they answer needs a change here and in the fakes. If your change needs a server change that isn't deployed yet, say so in the pull request: the SDK version can only ship after it. The public docs describe the SDK (`docs/site/sdk/` in the platform repository) and the HTTP API (`docs/site/api/`). If you change the public API or the refusal codes, say in the pull request what those pages need.
 
@@ -212,7 +210,7 @@ Each version is built on its own branch, `release/x.y.z`, cut from `main` and me
    flutter test
    ```
 4. Commit, as in [Commit Messages](#commit-messages).
-5. Push to your fork and open a pull request against the release branch, not `main`. Say what changed and why. List any server change it needs, and any `just_game_services` or engine change. Say what it changes for games: the public API, the refusal codes, what the SDK keeps on the device, or what `configure` writes.
+5. Push to your fork and open a pull request against the release branch, not `main`. Say what changed and why. List any server change it needs, any `just_storage` change, and any change `just_game_services` will need. Say what it changes for games: the public API, the refusal codes, what the SDK keeps on the device, or what `configure` writes.
 6. Answer review feedback.
 
 Small pull requests are easier to review.

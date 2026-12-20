@@ -3,8 +3,25 @@
 ## 1.3.0
 
 Friends, follows and blocks (docs/design/social.md in just_cloud_services),
-remote config (docs/design/remote-config.md), and versioned game files.
+remote config (docs/design/remote-config.md), and versioned game files. And
+the SDK now works in any Flutter app: it needs no game engine.
 
+- **Breaking: no engine.** The package no longer depends on
+  `just_game_engine` or `just_game_services`. Just Game Engine games connect
+  it to the engine with just_game_services 0.1.0, which depends on this
+  package: its `JustCloudAuthProvider`, `JustCloudLeaderboardProvider`,
+  `JustCloudAnalyticsService` and `JustCloudSync`.
+- **Breaking: renames.** `JustCloudAuthProvider` is now `JustCloudAuth`, and
+  `JustCloudLeaderboardProvider` is `JustCloudLeaderboards`; every class
+  that took the first takes the second. `JustCloudAuth.signIn()` returns the
+  `Player`, and `currentUser` is gone: `player.value` has the player, and
+  the new `Player.defaultName` the "Player ABC234" name. `JustCloudLeaderboards`
+  drops the engine's `submitScore`, `getTopScores` and `showLeaderboard`;
+  `submit`, `top` and `myScore` are as before.
+- **Breaking: moved.** `JustCloudSync` is in just_game_services.
+  `JustCloudAnalytics` is no longer an engine service: call `start()` and
+  `stop()` yourself, or give it to just_game_services'
+  `JustCloudAnalyticsService`.
 - `JustCloudFriends`: one-way follows (`follow`, `unfollow`, `following`,
   `followers`), friends by request (`request`, `cancelRequest`, `accept`,
   `decline`, `requests`, `friends`, `unfriend`), and blocks (`block`,

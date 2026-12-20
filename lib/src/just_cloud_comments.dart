@@ -5,7 +5,7 @@ library;
 import 'package:http/http.dart' as http;
 
 import 'data_api.dart';
-import 'just_cloud_auth_provider.dart';
+import 'just_cloud_auth.dart';
 import 'player_text.dart';
 
 /// The order of a thread's comments.
@@ -230,11 +230,8 @@ class CommentLike {
 class JustCloudComments {
   /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
   /// `JUST_CLOUD_DATA_API`. Calls send [auth]'s API key.
-  JustCloudComments(
-    JustCloudAuthProvider auth, {
-    String? apiUrl,
-    http.Client? client,
-  }) : _api = DataApi(auth, apiUrl: apiUrl, client: client);
+  JustCloudComments(JustCloudAuth auth, {String? apiUrl, http.Client? client})
+    : _api = DataApi(auth, apiUrl: apiUrl, client: client);
 
   /// For tests: calls through [api].
   JustCloudComments.using(DataApi api) : _api = api;

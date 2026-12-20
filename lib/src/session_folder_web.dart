@@ -1,7 +1,7 @@
 /// The SDK's encrypted sessions on the web — not exported.
 ///
 /// The web keeps sessions in `shared_preferences` by default; this is the
-/// page's encrypted storage, for a game that gives `JustCloudAuthProvider`
+/// page's encrypted storage, for a game that gives `JustCloudAuth`
 /// an `EncryptedSessionStore` itself.
 library;
 

@@ -77,18 +77,16 @@ void main() {
     };
   }
 
-  JustCloudAuthProvider provider({
-    String? apiKey = _key,
-    SessionStore? sessions,
-  }) => JustCloudAuthProvider(
-    game: 'dustline',
-    apiUrl: 'https://players.example/',
-    apiKey: apiKey,
-    sessions: sessions ?? MemorySessionStore(),
-    client: players.client,
-  );
+  JustCloudAuth provider({String? apiKey = _key, SessionStore? sessions}) =>
+      JustCloudAuth(
+        game: 'dustline',
+        apiUrl: 'https://players.example/',
+        apiKey: apiKey,
+        sessions: sessions ?? MemorySessionStore(),
+        client: players.client,
+      );
 
-  DataApi api(JustCloudAuthProvider auth) => DataApi(
+  DataApi api(JustCloudAuth auth) => DataApi(
     auth,
     apiUrl: 'https://data.example',
     client: server.client,
@@ -165,7 +163,7 @@ void main() {
           apiKey: _key,
         ),
       );
-      final auth = JustCloudAuthProvider(
+      final auth = JustCloudAuth(
         sessions: MemorySessionStore(),
         client: players.client,
       );

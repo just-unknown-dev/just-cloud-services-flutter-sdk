@@ -504,7 +504,7 @@ void main() {
       expect(JustCloud.options, options);
 
       final players = FakePlayers();
-      final auth = JustCloudAuthProvider(
+      final auth = JustCloudAuth(
         sessions: MemorySessionStore(),
         client: players.client,
       );
@@ -521,7 +521,7 @@ void main() {
 
     test('what a class is given comes first', () {
       JustCloud.initialize(options);
-      final auth = JustCloudAuthProvider(
+      final auth = JustCloudAuth(
         game: 'dustline',
         apiUrl: 'https://mine.example/',
         googleClientId: 'mine',
@@ -539,17 +539,14 @@ void main() {
 
       // An empty key: none at all.
       expect(
-        JustCloudAuthProvider(
-          apiKey: '',
-          sessions: MemorySessionStore(),
-        ).apiKey,
+        JustCloudAuth(apiKey: '', sessions: MemorySessionStore()).apiKey,
         isNull,
       );
     });
 
     test('the options\' key goes only to the options\' game', () {
       JustCloud.initialize(options);
-      final other = JustCloudAuthProvider(
+      final other = JustCloudAuth(
         game: 'other-game',
         sessions: MemorySessionStore(),
       );
@@ -559,10 +556,10 @@ void main() {
 
     test('again: classes made afterwards take the new options', () {
       JustCloud.initialize(options);
-      final first = JustCloudAuthProvider(sessions: MemorySessionStore());
+      final first = JustCloudAuth(sessions: MemorySessionStore());
       JustCloud.initialize(const JustCloudOptions(game: 'second'));
       expect(first.game, 'dustline');
-      final second = JustCloudAuthProvider(sessions: MemorySessionStore());
+      final second = JustCloudAuth(sessions: MemorySessionStore());
       expect(second.game, 'second');
       // Left out of the options: the --dart-defines, unset in tests.
       expect(second.apiUrl, playersApiUrl);
@@ -582,7 +579,7 @@ void main() {
           ),
         ),
       );
-      expect(() => JustCloudAuthProvider(), wanted);
+      expect(() => JustCloudAuth(), wanted);
       expect(() => JustCloudFiles(), wanted);
     });
 
@@ -590,7 +587,7 @@ void main() {
       final urls = <Uri>[];
       JustCloud.initialize(options);
       final players = FakePlayers();
-      final auth = JustCloudAuthProvider(
+      final auth = JustCloudAuth(
         sessions: MemorySessionStore(),
         client: MockClient((req) async {
           urls.add(req.url);

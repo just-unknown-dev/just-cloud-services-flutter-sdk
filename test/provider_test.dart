@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_cloud_services_flutter_sdk/just_cloud_services_flutter_sdk.dart';
-import 'package:just_game_services/just_game_services.dart';
 
 import 'fake_players.dart';
 
@@ -41,16 +40,15 @@ void main() {
   late DateTime now;
 
   /// [sessions]: another device's.
-  JustCloudAuthProvider provider({MemorySessionStore? sessions}) =>
-      JustCloudAuthProvider(
-        game: 'dustline',
-        apiUrl: 'https://players.example/',
-        googleClientId: 'client',
-        sessions: sessions ?? store,
-        client: server.client,
-        google: google,
-        now: () => now,
-      );
+  JustCloudAuth provider({MemorySessionStore? sessions}) => JustCloudAuth(
+    game: 'dustline',
+    apiUrl: 'https://players.example/',
+    googleClientId: 'client',
+    sessions: sessions ?? store,
+    client: server.client,
+    google: google,
+    now: () => now,
+  );
 
   Map<String, Object?> kept() =>
       jsonDecode(store.values['just_cloud.dustline.session']!)
@@ -70,22 +68,21 @@ void main() {
       await first.initialize();
       expect(first.isSignedIn, isFalse);
       final user = await first.signIn();
-      expect(user!.uid, server.players.keys.single);
+      expect(user.id, server.players.keys.single);
       expect(
-        user.displayName,
-        'Player ${user.uid.substring(0, 6).toUpperCase()}',
+        user.defaultName,
+        'Player ${user.id.substring(0, 6).toUpperCase()}',
       );
-      expect(user.platform, AuthPlatform.none);
       expect(first.isSignedIn, isTrue);
       expect(kept()['anonymous'], isTrue);
       // Already signed in: no call.
       final calls = server.calls.length;
-      expect((await first.signIn())!.uid, user.uid);
+      expect((await first.signIn()).id, user.id);
       expect(server.calls.length, calls);
 
       final again = provider();
       await again.initialize();
-      expect((await again.signIn())!.uid, user.uid);
+      expect((await again.signIn()).id, user.id);
       expect(server.calls.last, 'POST session');
       expect(server.players, hasLength(1));
     },
@@ -98,7 +95,7 @@ void main() {
       final first = await p.signIn();
       server.sessions.clear();
       final replaced = await provider().signIn();
-      expect(replaced!.uid, isNot(first!.uid));
+      expect(replaced.id, isNot(first.id));
 
       final named = provider();
       await named.signUpWithUsername('Ana', 'password one');
@@ -114,21 +111,13 @@ void main() {
     },
   );
 
-  test("the engine's AuthManager signs in through it", () async {
-    final manager = AuthManager()..registerProvider(provider());
-    final user = await manager.signIn();
-    expect(user!.uid, server.players.keys.single);
-    expect(manager.isSignedIn, isTrue);
-    expect(manager.currentUser!.platform, AuthPlatform.none);
-  });
-
   test('usernames: sign up, sign in, wrong password, change it', () async {
     final p = provider();
     final ana = await p.signUpWithUsername('Ana', 'password one');
     expect(ana.username, 'Ana');
     // Never the username, which is half of a sign-in.
     expect(
-      p.currentUser!.displayName,
+      p.player.value!.defaultName,
       'Player ${ana.id.substring(0, 6).toUpperCase()}',
     );
     await expectLater(
@@ -192,12 +181,12 @@ void main() {
     final p = provider();
     final user = await p.signIn();
     final linked = await p.linkGoogle();
-    expect(linked.id, user!.uid);
+    expect(linked.id, user.id);
     expect(linked.methods, [SignInMethod.google]);
     expect(kept()['anonymous'], isFalse, reason: 'no longer only this device');
     final named = await p.linkUsername('Dee', 'password one');
     expect(named.methods, [SignInMethod.google, SignInMethod.username]);
-    expect(p.currentUser!.displayName, startsWith('Player '));
+    expect(p.player.value!.defaultName, startsWith('Player '));
 
     final other = provider()..player.value = null;
     store.values.clear();
@@ -252,7 +241,7 @@ void main() {
     final q = provider();
     final user = await q.signIn();
     await q.deleteAccount();
-    expect(server.players.containsKey(user!.uid), isFalse);
+    expect(server.players.containsKey(user.id), isFalse);
     expect(q.isSignedIn, isFalse);
     expect(store.values, isEmpty);
   });
@@ -274,7 +263,7 @@ void main() {
     server.calls.clear();
     await p.deleteAccount();
     expect(server.calls, ['DELETE me']);
-    expect(server.players.containsKey(user!.uid), isFalse);
+    expect(server.players.containsKey(user.id), isFalse);
     expect(p.isSignedIn, isFalse);
     expect(store.values, isEmpty);
 
@@ -294,11 +283,7 @@ void main() {
   test('signing out never throws, even with no address', () async {
     final p = provider();
     await p.signIn();
-    final none = JustCloudAuthProvider(
-      game: 'dustline',
-      apiUrl: '',
-      sessions: store,
-    );
+    final none = JustCloudAuth(game: 'dustline', apiUrl: '', sessions: store);
     await none.signOut();
     expect(store.values, isEmpty);
 
@@ -346,11 +331,8 @@ void main() {
       throwsA(isA<PlayersException>().having((e) => e.status, 'status', 503)),
     );
     expect(
-      () => JustCloudAuthProvider(
-        game: 'dustline',
-        apiUrl: '',
-        sessions: store,
-      ).signIn(),
+      () =>
+          JustCloudAuth(game: 'dustline', apiUrl: '', sessions: store).signIn(),
       throwsStateError,
     );
   });

@@ -7,10 +7,9 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
-import 'package:just_game_engine/just_game_engine.dart';
 
 import 'data_api.dart';
-import 'just_cloud_auth_provider.dart';
+import 'just_cloud_auth.dart';
 import 'players_api.dart';
 import 'session_store.dart';
 
@@ -29,20 +28,19 @@ final class _Event {
 /// itself: `session_start` when the game starts (or comes back after 30
 /// minutes in the background) and `session_end` with `seconds` when it goes
 /// to the background or stops, so the dashboard can show sessions a day
-/// and their average length. List it in the engine's services:
+/// and their average length. Start it when the game starts, and stop it
+/// when it closes:
 ///
 /// ```dart
-/// final analytics = JustCloudAnalytics(players);
-/// final engine = Engine(
-///   config: EngineConfig(
-///     services: [AuthManager()..registerProvider(players), analytics],
-///   ),
-/// );
-/// await engine.initialize();
+/// final analytics = JustCloudAnalytics(auth);
+/// await analytics.start();
 /// analytics.logEvent('level_complete', {'level': 3, 'stars': 2});
+/// // …
+/// await analytics.stop();
 /// ```
 ///
-/// Or, without an engine, call [start] and [stop] yourself.
+/// Just Game Engine games give it to just_game_services'
+/// `JustCloudAnalyticsService`, which the engine starts and stops.
 ///
 /// **Never put personal data in an event's parameters**: no names, emails,
 /// usernames, player IDs, addresses or free text a player typed. The
@@ -76,14 +74,14 @@ final class _Event {
 /// the game on one device shares one kept queue (`just_cloud.{game}.events`
 /// in the store): two tabs of a web game each save their own queue over
 /// the other's, so an event can be sent twice or never.
-class JustCloudAnalytics implements EngineService {
+class JustCloudAnalytics {
   /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
   /// `JUST_CLOUD_DATA_API`. The queue is kept in [store]
   /// (`shared_preferences` unless given). It follows the app's
   /// lifecycle for sessions and for sending when the game goes to the
   /// background.
   JustCloudAnalytics(
-    JustCloudAuthProvider auth, {
+    JustCloudAuth auth, {
     String? apiUrl,
     http.Client? client,
     SessionStore? store,
@@ -194,7 +192,7 @@ class JustCloudAnalytics implements EngineService {
   static const _apiKeyInvalidCode = 'api-key-invalid';
 
   /// The player accounts it sends as.
-  JustCloudAuthProvider get auth => _api.auth;
+  JustCloudAuth get auth => _api.auth;
 
   /// How many events are waiting to be sent.
   int get queued => _queue.length;
@@ -209,14 +207,12 @@ class JustCloudAnalytics implements EngineService {
 
   String get _key => 'just_cloud.${auth.game}.events';
 
-  // ── EngineService ─────────────────────────────────────────────────────────
+  // ── Starting and stopping ──────────────────────────────────────────────────
 
   /// Starts a session: queues `session_start` after the events the last run
   /// didn't send, and starts sending every [flushEvery] and following the
-  /// app's lifecycle. Called by the engine; without one, call it once with
-  /// no [context].
-  @override
-  Future<void> start([ServiceContext? context]) async {
+  /// app's lifecycle. Call it once, when the game starts.
+  Future<void> start() async {
     if (_started) return;
     _started = true;
     _foregroundSince = _now();
@@ -231,10 +227,9 @@ class JustCloudAnalytics implements EngineService {
   }
 
   /// Ends the session (`session_end`), sends what's waiting, and keeps the
-  /// rest for the next start. Called by the engine. It always finishes:
-  /// saving the queue and letting go of the HTTP client happen whatever
-  /// sending did.
-  @override
+  /// rest for the next start: call it when the game closes. It always
+  /// finishes: saving the queue and letting go of the HTTP client happen
+  /// whatever sending did.
   Future<void> stop() async {
     if (!_started) return;
     _started = false;

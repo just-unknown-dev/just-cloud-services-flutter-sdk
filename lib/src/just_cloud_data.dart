@@ -7,7 +7,7 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 
 import 'data_api.dart';
-import 'just_cloud_auth_provider.dart';
+import 'just_cloud_auth.dart';
 
 /// A key's value in the cloud, with its version.
 class CloudValue {
@@ -54,8 +54,8 @@ class CloudValue {
 /// of values; a player keeps up to 200 keys and 256 KB in a game, their data
 /// and public data together. Each player has a budget of reads and writes a
 /// minute: past it, a [DataException] with status 429 says to wait a moment.
-/// `jcs.` keys are the SDK's own ([JustCloudSync] keeps the engine's
-/// services under one).
+/// `jcs.` keys are the SDK's own (just_game_services' `JustCloudSync` keeps
+/// the engine's services under one).
 ///
 /// Changes are all or none. Give `ifVersion` (0: the key isn't there yet)
 /// to change a key only if no other device has since; if one has, a
@@ -63,11 +63,8 @@ class CloudValue {
 class JustCloudData {
   /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
   /// `JUST_CLOUD_DATA_API`. Calls send [auth]'s API key.
-  JustCloudData(
-    JustCloudAuthProvider auth, {
-    String? apiUrl,
-    http.Client? client,
-  }) : _api = DataApi(auth, apiUrl: apiUrl, client: client);
+  JustCloudData(JustCloudAuth auth, {String? apiUrl, http.Client? client})
+    : _api = DataApi(auth, apiUrl: apiUrl, client: client);
 
   /// For tests: calls through [api].
   JustCloudData.using(DataApi api) : _api = api;

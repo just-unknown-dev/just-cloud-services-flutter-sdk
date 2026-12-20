@@ -7,7 +7,7 @@ import 'fake_players.dart';
 void main() {
   late FakePlayers players;
   late FakeData server;
-  late JustCloudAuthProvider auth;
+  late JustCloudAuth auth;
 
   JustCloudCommunity community() => JustCloudCommunity.using(
     DataApi(
@@ -52,7 +52,7 @@ void main() {
   setUp(() async {
     players = FakePlayers();
     server = FakeData(players);
-    auth = JustCloudAuthProvider(
+    auth = JustCloudAuth(
       game: 'dustline',
       apiUrl: 'https://players.example/',
       sessions: MemorySessionStore(),
@@ -397,7 +397,7 @@ void main() {
     final game = await publish(community(), board: CommunityBoardOrder.low);
     expect(game.board!.order, CommunityBoardOrder.low);
     server.board(game.board!.id, name: game.title);
-    final boards = JustCloudLeaderboardProvider(
+    final boards = JustCloudLeaderboards(
       auth,
       apiUrl: 'https://data.example',
       client: server.client,

@@ -8,8 +8,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:just_cloud_services_flutter_sdk/just_cloud_services_flutter_sdk.dart';
 import 'package:just_cloud_services_flutter_sdk/src/app_identity.dart';
-import 'package:just_game_engine/just_game_engine.dart';
-import 'package:just_game_services/just_game_services.dart';
 
 import 'fake_data.dart';
 import 'fake_players.dart';
@@ -69,12 +67,12 @@ void main() {
     expect(options.game, _game);
     expect(options.environment, 'dev');
     expect(options.apiKey, _devKey);
-    final auth = JustCloudAuthProvider(sessions: MemorySessionStore());
+    final auth = JustCloudAuth(sessions: MemorySessionStore());
     expect(auth.game, _game);
     expect(auth.apiKey, _devKey);
     // dev's key never goes to production's game, nor production's to dev.
     expect(
-      JustCloudAuthProvider(
+      JustCloudAuth(
         game: 'skyline-sprint',
         sessions: MemorySessionStore(),
       ).apiKey,
@@ -89,7 +87,7 @@ void main() {
         ..requireKeys = true
         ..keys[_devKey] = const {};
       final urls = <String>[];
-      final auth = JustCloudAuthProvider(
+      final auth = JustCloudAuth(
         sessions: MemorySessionStore(),
         client: _through(players.client, urls),
       );
@@ -125,10 +123,7 @@ void main() {
   test('what the device keeps is under the environment\'s game', () async {
     // The session.
     final sessions = MemorySessionStore();
-    final auth = JustCloudAuthProvider(
-      sessions: sessions,
-      client: players.client,
-    );
+    final auth = JustCloudAuth(sessions: sessions, client: players.client);
     await auth.signIn();
     expect(sessions.values.keys, ['just_cloud.skyline-sprint--dev.session']);
 
@@ -147,29 +142,6 @@ void main() {
     expect(events.values.keys, ['just_cloud.skyline-sprint--dev.events']);
     await analytics.flush();
     expect(server.calls, contains('POST events'));
-
-    // Sync state.
-    final kept = MemorySessionStore();
-    final sync = JustCloudSync.using(
-      DataApi(auth, client: server.client, wait: (_) async {}),
-      store: kept,
-    );
-    final engine = Engine(
-      config: EngineConfig(
-        services: [
-          CurrencyManager(storage: ServiceStorage.memory('environments')),
-          sync,
-        ],
-      ),
-    );
-    addTearDown(engine.dispose);
-    await engine.initialize();
-    for (var i = 0; i < 100 && sync.loadedFor.value == null; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-    }
-    expect(sync.loadedFor.value, auth.player.value?.id);
-    expect(sync.error.value, isNull);
-    expect(kept.values.keys, ['just_cloud.skyline-sprint--dev.sync']);
   });
 
   test('game files are at the environment\'s own address on Play', () {
