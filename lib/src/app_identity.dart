@@ -1,11 +1,11 @@
 /// What the players API and the data API check an app's API key against
 /// (docs/design/apps-app-check.md, "Checking keys"): the key itself, and the
-/// app the game runs as, read from the running app with `package_info_plus`.
+/// app the game runs as, read from the running app with `package_info_plus`
+/// (off the web only: `app_info_io.dart`).
 library;
 
 import 'package:flutter/foundation.dart';
-import 'package:package_info_plus/package_info_plus.dart';
-
+import 'app_info_web.dart' if (dart.library.io) 'app_info_io.dart';
 import 'config_file.dart';
 
 /// The app's API key: every build with a key sends it.
@@ -53,9 +53,11 @@ JustCloudPlatform? runningPlatform() {
 @visibleForTesting
 JustCloudPlatform? debugPlatform;
 
-/// For tests: how the app's details are read.
+/// For tests: how the app's package name (or bundle ID) and signing
+/// certificate are read; `package_info_plus` off the web.
 @visibleForTesting
-Future<PackageInfo> Function() readPackageInfo = PackageInfo.fromPlatform;
+Future<({String packageName, String buildSignature})> Function()
+readPackageInfo = readAppInfo;
 
 /// For tests: forgets the app read, and puts [debugPlatform] and
 /// [readPackageInfo] back.
@@ -63,7 +65,7 @@ Future<PackageInfo> Function() readPackageInfo = PackageInfo.fromPlatform;
 void debugResetAppIdentity() {
   AppIdentity._current = null;
   debugPlatform = null;
-  readPackageInfo = PackageInfo.fromPlatform;
+  readPackageInfo = readAppInfo;
 }
 
 /// The app the game runs as, as the key check sees it.

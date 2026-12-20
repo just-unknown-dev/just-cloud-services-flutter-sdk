@@ -69,8 +69,9 @@ the SDK now works in any Flutter app: it needs no game engine.
   `JustCloudPlayerFiles.download` and `JustCloudSharedFiles.download` take
   `maxBytes`, refusing (413) a bigger file before downloading it. Game
   files stop at 100 MB, and `files.json` at 32 MB.
-- On pub.dev, under the BSD 3-Clause License, with `just_game_services`
-  from pub.dev.
+- Web builds no longer load `package_info_plus` (the web sends the API key
+  alone), so the SDK can be compiled to WASM.
+- On pub.dev, under the BSD 3-Clause License.
 
 ## 1.2.0
 

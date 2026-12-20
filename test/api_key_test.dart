@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_cloud_services_flutter_sdk/just_cloud_services_flutter_sdk.dart';
 import 'package:just_cloud_services_flutter_sdk/src/app_identity.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 import 'fake_data.dart';
 import 'fake_players.dart';
@@ -67,11 +66,8 @@ void main() {
     debugPlatform = platform;
     readPackageInfo = () async {
       reads++;
-      return PackageInfo(
-        appName: 'Dustline',
+      return (
         packageName: package,
-        version: '1.1.0',
-        buildNumber: '3',
         buildSignature: platform == JustCloudPlatform.android ? signature : '',
       );
     };

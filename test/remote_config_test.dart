@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_cloud_services_flutter_sdk/just_cloud_services_flutter_sdk.dart';
 import 'package:just_cloud_services_flutter_sdk/src/app_identity.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 import 'fake_remote_config.dart';
 
@@ -248,11 +247,8 @@ void main() {
         'Authorization header', () async {
       debugResetAppIdentity();
       debugPlatform = JustCloudPlatform.android;
-      readPackageInfo = () async => PackageInfo(
-        appName: 'Dustline',
+      readPackageInfo = () async => (
         packageName: 'com.example.dustline',
-        version: '1.3.0',
-        buildNumber: '1',
         buildSignature:
             'A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90',
       );
