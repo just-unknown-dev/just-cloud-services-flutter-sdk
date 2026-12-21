@@ -9,8 +9,9 @@ import 'package:http/http.dart' as http;
 import 'address.dart';
 import 'app_identity.dart';
 
-/// How a player signs in.
-enum SignInMethod { anonymous, google, username }
+/// How a player signs in. An email (Just Cloud Services 1.4.0) isn't one of
+/// its own: it belongs to a username, and signs in with its password.
+enum SignInMethod { anonymous, google, username, apple }
 
 /// A player of one game.
 class Player {
@@ -19,9 +20,11 @@ class Player {
     required this.methods,
     this.created,
     this.username,
+    this.email,
   });
 
-  /// [json] as the API sends it: `{id, created, methods, username?}`.
+  /// [json] as the API sends it: `{id, created, methods, username?,
+  /// email?}`.
   factory Player.fromJson(Map<String, Object?> json) {
     final id = json['id'];
     if (id is! String || id.isEmpty) {
@@ -41,6 +44,7 @@ class Player {
             ...SignInMethod.values.where((v) => v.name == m),
       ],
       username: json['username'] as String?,
+      email: json['email'] is String ? json['email'] as String : null,
     );
   }
 
@@ -57,6 +61,11 @@ class Player {
 
   /// Their username, if they have one.
   final String? username;
+
+  /// Their confirmed email, if they added one to their username
+  /// ([JustCloudAuth.addEmail]): they sign in with it too, and reset a
+  /// forgotten password with it. Only the player is sent it.
+  final String? email;
 
   /// Whether the player has no other way in than the session kept on this
   /// device.
@@ -83,6 +92,7 @@ class LinkedPlayer extends Player {
     required super.methods,
     super.created,
     super.username,
+    super.email,
     this.accessToken,
     this.expiresIn,
   });
@@ -102,6 +112,7 @@ class LinkedPlayer extends Player {
       methods: p.methods,
       created: p.created,
       username: p.username,
+      email: p.email,
       accessToken: token ? access : null,
       expiresIn: token ? Duration(seconds: expires.toInt()) : null,
     );
@@ -112,8 +123,13 @@ class LinkedPlayer extends Player {
   final Duration? expiresIn;
 
   /// The player alone, without the token.
-  Player get player =>
-      Player(id: id, methods: methods, created: created, username: username);
+  Player get player => Player(
+    id: id,
+    methods: methods,
+    created: created,
+    username: username,
+    email: email,
+  );
 }
 
 /// What signing in gives: the player, and their tokens.
@@ -173,6 +189,9 @@ class PlayersException implements Exception {
   /// [status]: `accounts-off`, `service-off`, `api-key-invalid`,
   /// `player-deleted`, `too-many-requests`, `events-daily-limit`,
   /// `too-soon`, `sign-up-limit`, `locked`, `taken`, `banned`,
+  /// `method-off` (403: a way of signing in the game hasn't turned on),
+  /// `code-wrong` (an emailed code wrong, run out or tried too often),
+  /// `email-limit` (429: too many emails to an address, or from the game),
   /// `board-closed`, `over-quota` or `project-files-full`; for
   /// community games, `token-outdated` (401), `account-required`,
   /// `publishing-banned` (403), `terms-required`, `text-refused` (400),
@@ -197,8 +216,9 @@ class PlayersException implements Exception {
 
 /// Calls the players API for one [game]. A busy service (a 503 that says
 /// when to try again) is tried again, up to [tries] times in all, a second
-/// or more apart; except a Google sign-in or link, whose token works once,
-/// and a password change, whose tries are counted.
+/// or more apart; except a Google or Apple sign-in or link, whose token
+/// works once, and the calls whose tries are counted or that send an email:
+/// a password change, an email added or confirmed, a reset.
 class PlayersApi {
   /// [baseUrl] is the players function's URL: https, or http to this
   /// computer for testing (an [ArgumentError] otherwise). With [apiKey],
@@ -241,6 +261,20 @@ class PlayersApi {
   Future<SignedIn> google(String idToken, String nonce) =>
       _signIn('google', {'idToken': idToken, 'nonce': nonce}, true);
 
+  /// Signs in with Apple's ID token, made with [nonce]'s SHA-256; [code],
+  /// the sign-in's code, lets the players API revoke the account's tokens
+  /// when the player is deleted.
+  Future<SignedIn> apple(String idToken, String nonce, {String? code}) =>
+      _signIn('apple', {
+        'idToken': idToken,
+        'nonce': nonce,
+        'code': ?code,
+      }, true);
+
+  /// Signs in with a confirmed email and its username's password.
+  Future<SignedIn> signInWithEmail(String email, String password) =>
+      _signIn('email/sign-in', {'email': email, 'password': password});
+
   Future<SignedIn> signUpWithUsername(String username, String password) =>
       _signIn('username/sign-up', {'username': username, 'password': password});
 
@@ -277,6 +311,61 @@ class PlayersApi {
       once: true,
     ),
   );
+
+  /// Adds an Apple Account to [accessToken]'s player: a [LinkedPlayer], as
+  /// [linkGoogle].
+  Future<Player> linkApple(
+    String accessToken,
+    String idToken,
+    String nonce, {
+    String? code,
+  }) async => LinkedPlayer.fromJson(
+    await _call(
+      'POST',
+      'link/apple',
+      accessToken: accessToken,
+      body: {'idToken': idToken, 'nonce': nonce, 'code': ?code},
+      once: true,
+    ),
+  );
+
+  /// Sends a 6-digit code to [email], for [accessToken]'s player, who has a
+  /// username: whether it sent one (false: the email is theirs already).
+  Future<bool> addEmail(String accessToken, String email) async =>
+      (await _call(
+        'POST',
+        'me/email',
+        accessToken: accessToken,
+        body: {'email': email},
+        once: true,
+      ))['sent'] ==
+      true;
+
+  /// Confirms the email [addEmail] sent [code] to: the player, with it.
+  Future<Player> verifyEmail(String accessToken, String code) async => _player(
+    await _call(
+      'POST',
+      'me/email/verify',
+      accessToken: accessToken,
+      body: {'code': code},
+      once: true,
+    ),
+  );
+
+  /// Sends a code to reset the password to [email], if a player of the
+  /// game has it confirmed: the answer is the same either way.
+  Future<void> forgotPassword(String email) =>
+      _call('POST', 'password/forgot', body: {'email': email}, once: true);
+
+  /// Sets [newPassword] with the [code] [forgotPassword] sent: every
+  /// session of the player ends.
+  Future<void> resetPassword(String email, String code, String newPassword) =>
+      _call(
+        'POST',
+        'password/reset',
+        body: {'email': email, 'code': code, 'newPassword': newPassword},
+        once: true,
+      );
 
   /// Adds a username and password to [accessToken]'s player: a
   /// [LinkedPlayer], as [linkGoogle].

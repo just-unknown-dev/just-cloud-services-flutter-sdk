@@ -188,9 +188,12 @@ and the start of their ID ("Player ABC234"), never the username:
 | Method | Does |
 |---|---|
 | `signIn()` | Resumes the kept player, or makes an anonymous one |
-| `signInWithGoogle()` | Signs in as a Google account's player in this game, or makes one |
+| `signInWithGoogle()`, `signInWithApple()` | Signs in as a Google or Apple account's player in this game, or makes one |
 | `signUpWithUsername(u, p)`, `signInWithUsername(u, p)` | Usernames: 3–20 letters, digits, `_`, `.`, `-`; passwords 8–128 characters |
-| `linkGoogle()`, `linkUsername(u, p)` | Adds a way in to the signed-in player; their ID stays |
+| `linkGoogle()`, `linkApple()`, `linkUsername(u, p)` | Adds a way in to the signed-in player; their ID stays |
+| `addEmail(email)`, `verifyEmail(code)` | Adds an email to a username, confirmed with a 6-digit code emailed to it |
+| `signInWithEmail(email, p)` | Signs in with a confirmed email and the username's password |
+| `requestPasswordReset(email)`, `resetPassword(email, code, p)` | A forgotten password: a code by email, then a new password; every session ends |
 | `changePassword(current, next)` | Signs the player's other devices out; this one stays signed in |
 | `deleteAccount()` | Deletes the player for good (app stores require it). It goes with the session kept on the device, so it works while the game has player accounts off |
 | `signOut()` | Ends this device's session. Never throws: the device is signed out either way |
@@ -198,18 +201,25 @@ and the start of their ID ("Player ABC234"), never the username:
 | `accessToken()` | An hour's proof of who the player is, for later services |
 | `player` | A `ValueNotifier<Player?>` to follow sign-ins |
 
-An anonymous player is only on this device: offer `linkGoogle()` or
-`linkUsername()` before they'd lose it. There are no emails or password resets:
-a forgotten password loses the account unless Google is linked too. A 409 from
-a link means that account already has a player in the game; the game may offer
-to sign in as that player instead (its progress replaces this one's).
+The game's developer turns each way in on in the dashboard (Player accounts ›
+Sign-in methods): anonymous and usernames are on to start with; email, Google
+and Apple are set up there first, and a call for one that's off is a 403 with
+code `method-off`.
+
+An anonymous player is only on this device: offer `linkGoogle()`,
+`linkApple()` or `linkUsername()` before they'd lose it. A username's
+forgotten password loses the account unless the player added an email
+(`addEmail`), or linked Google or Apple too. A 409 from a link means that
+account already has a player in the game; the game may offer to sign in as
+that player instead (its progress replaces this one's).
 
 A 429 is a limit, and its message says how long to wait: too many wrong
 passwords for a username (a quarter of an hour), too many new players from
 one network (an hour) or for the game today, or too many calls a minute.
 Wrong current passwords in `changePassword` count towards the same lock as
 signing in. A busy service (503) is tried again a few times, a second or
-more apart, except a Google sign-in or link and a password change.
+more apart, except a Google or Apple sign-in or link, a password change, and
+the calls that send or check an emailed code.
 
 ### Google on the web
 
@@ -224,10 +234,11 @@ with `flutter run -d chrome`, it comes back to `http://localhost:{port}/`.
 
 Android games show Google's own account sheet, in the game (Credential
 Manager, through flutter.dev's `google_sign_in_android`). No browser opens.
-Google gives the game a token only if the players' Google Cloud project has
+Google gives the game a token only if the game's Google Cloud project has
 an Android OAuth client for it, one per signing key: the package name and
 the SHA-1 of the debug key, the upload key, and Play App Signing's key once
-the game is on Google Play. Ask Just Cloud Services' admin to add them: see
+the game is on Google Play. The dashboard lists them, with the steps
+(Player accounts › Sign-in methods › Google › Set up): see
 [On Android](https://cloudservices.justunknown.com/docs/sdk/accounts/#on-android).
 The device needs Google Play services, and the app Android 7.0 (API 24) or
 later, Flutter's default.
@@ -245,19 +256,50 @@ could ask for a sign-in to any game, that page asks the player "Sign in to
 `http://127.0.0.1:47126/`, where the game waits. The game takes only the
 answer to its own sign-in there.
 
+### Apple
+
+iOS and macOS games show Apple's own sheet (through aboutyou.com's
+`sign_in_with_apple`, which the SDK brings), for the app's bundle ID: turn on
+the Sign in with Apple capability in Xcode. Everywhere else Apple's page
+opens, for the game's Services ID: in the browser on Windows and Linux, in
+the game on Android, and in place of the page on the web. It comes back
+through `https://cloudservices.justunknown.com/players/apple/`, which, like
+Google's, checks the sign-in was made for this game, then sends it on to the
+game's own site, or, after asking the player, to `http://127.0.0.1:47127/`,
+where the game waits. On the web, `initialize()` finishes it, and puts any
+problem in `auth.appleError`.
+
+Only the account's ID is kept, never its email or name. The sign-in's code
+goes to the players API, which keeps a token to revoke the player's Apple
+sign-in when they delete their account, as Apple requires.
+
+### Email and password reset
+
+A player with a username adds an email with `addEmail(email)`: a 6-digit
+code goes to it, and `verifyEmail(code)` confirms it. They can then sign in
+with `signInWithEmail(email, password)`, and reset a forgotten password with
+`requestPasswordReset(email)` and `resetPassword(email, code, newPassword)`.
+Codes last 15 minutes and take 5 tries (code `code-wrong`); an address gets 5
+emails an hour and a game 1,000 a day (a 429 with code `email-limit`).
+`requestPasswordReset` answers the same whether or not anyone has the email.
+Emails come from `no-reply@justunknown.com` in the game's name, or from the
+developer's own domain once it's verified.
+
 ### Settings
 
-Without a config, the players API's address, the players' Google client ID
-and the API key are given at build time, or to the constructor:
+Without a config, the players API's address, the game's Google client ID,
+its Apple Services ID and the API key are given at build time, or to the
+constructor:
 
 ```text
 flutter run --dart-define=JUST_CLOUD_PLAYERS_API=https://…/ \
             --dart-define=JUST_CLOUD_PLAYERS_GOOGLE_CLIENT_ID=….apps.googleusercontent.com \
+            --dart-define=JUST_CLOUD_APPLE_SERVICES_ID=com.mygame.signin \
             --dart-define=JUST_CLOUD_API_KEY=jcs_…
 ```
 
 ```dart
-JustCloudAuth(game: 'dustline', apiUrl: '…', googleClientId: '…', apiKey: 'jcs_…');
+JustCloudAuth(game: 'dustline', apiUrl: '…', googleClientId: '…', appleServicesId: '…', apiKey: 'jcs_…');
 ```
 
 What a class is given comes first, then `JustCloud.initialize`'s options, then

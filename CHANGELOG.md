@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.4.0 (unreleased)
+
+Needs Just Cloud Services 1.4.0, where each game sets up its own ways in
+(docs/design/sign-in-methods.md in just_cloud_services).
+
+- **Sign in with Apple:** `signInWithApple()` and `linkApple()`. iOS and
+  macOS use Apple's own sheet, through aboutyou.com's `sign_in_with_apple`
+  (now a dependency, reached only through its platform interface, so the
+  SDK stays on every platform); the web, Android, Windows and Linux use
+  Apple's page with the game's Services ID, through the return page
+  `/players/apple/`, as Google's. The sign-in's code goes to the players
+  API, which revokes the player's Apple tokens when they're deleted.
+  `SignInMethod.apple` is new: a `switch` over `SignInMethod` needs a case
+  for it.
+- **Emails and password resets:** `addEmail`, `verifyEmail`,
+  `signInWithEmail`, `requestPasswordReset` and `resetPassword`, for
+  players with a username. `Player.email` is their confirmed email.
+- The config's and options' `appleServicesId`
+  (`--dart-define=JUST_CLOUD_APPLE_SERVICES_ID`), written by `configure`.
+  The Google client ID is now each game's own, in its config once Google
+  sign-in is on.
+- New refusal codes: `method-off` (a way in the game hasn't turned on),
+  `code-wrong` and `email-limit`.
+- Google and Apple share the page a game serves on 127.0.0.1 while a
+  sign-in runs in a browser; Apple's waits on port 47127, Google's on
+  47126.
+
 ## Unreleased
 
 - **Google sign-in on Android uses Google's own account sheet**, in the

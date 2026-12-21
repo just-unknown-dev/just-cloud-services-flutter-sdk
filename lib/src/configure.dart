@@ -764,6 +764,9 @@ void _environment(
     if (file.playersGoogleClientId case final id?) {
       b.writeln('    playersGoogleClientId: ${_string(id)},');
     }
+    if (file.appleServicesId case final id?) {
+      b.writeln('    appleServicesId: ${_string(id)},');
+    }
     b
       ..writeln('    appId: ${_string(app.appId)},')
       ..writeln('    apiKey: ${_string(app.apiKey)},')

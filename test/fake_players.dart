@@ -1,10 +1,12 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 /// A players API in memory, for one game, as the players function answers.
-/// Google ID tokens are unsigned JWTs with `sub` and `nonce`.
+/// Google and Apple ID tokens are unsigned JWTs with `sub` and `nonce`
+/// (Apple's: the nonce's SHA-256).
 class FakePlayers {
   FakePlayers({this.game = 'dustline'});
 
@@ -18,7 +20,20 @@ class FakePlayers {
   final access = <String, String>{};
   final usernames = <String, String>{};
   final googles = <String, String>{};
+  final apples = <String, String>{};
   final passwords = <String, String>{};
+
+  /// The code each Apple sign-in or link came with, in order.
+  final appleCodes = <String?>[];
+
+  /// Confirmed email -> player ID.
+  final emails = <String, String>{};
+
+  /// What was emailed: address -> the last code sent to it.
+  final inbox = <String, String>{};
+
+  /// Player ID -> the email waiting for its code.
+  final adding = <String, String>{};
 
   /// Access token -> the sign-in methods its `amr` claim holds, as the
   /// players function signs them in from 1.2.0. A token not here is one
@@ -61,6 +76,7 @@ class FakePlayers {
     'created': '2026-12-11T10:00:00.000Z',
     'methods': players[id]!['methods'],
     if (players[id]!['username'] != null) 'username': players[id]!['username'],
+    if (players[id]!['email'] != null) 'email': players[id]!['email'],
   };
 
   Map<String, Object?> _signedIn(String id) {
@@ -152,6 +168,31 @@ class FakePlayers {
         if (claims == null) return _error(401, 'Bad Google sign-in.');
         final id = googles[claims] ??= _new(['google']);
         return _ok(_signedIn(id));
+      case 'POST apple':
+        final sub = _appleClaims(body);
+        if (sub == null) return _error(401, 'Bad Apple sign-in.');
+        appleCodes.add(body['code'] as String?);
+        final id = apples[sub] ??= _new(['apple']);
+        return _ok(_signedIn(id));
+      case 'POST email/sign-in':
+        final id = emails[(body['email'] as String).trim().toLowerCase()];
+        if (id == null || passwords[id] != body['password']) {
+          return _error(401, 'Wrong email or password.');
+        }
+        return _ok(_signedIn(id));
+      case 'POST password/forgot':
+        final email = (body['email'] as String).trim().toLowerCase();
+        if (emails.containsKey(email)) inbox[email] = '${100000 + _next++}';
+        return _ok({'sent': true});
+      case 'POST password/reset':
+        final email = (body['email'] as String).trim().toLowerCase();
+        final id = emails[email];
+        if (id == null || inbox.remove(email) != body['code']) {
+          return _error(400, 'That code is wrong.', code: 'code-wrong');
+        }
+        passwords[id] = body['newPassword'] as String;
+        sessions.removeWhere((_, p) => p == id);
+        return _ok({'reset': true});
       case 'POST session':
         final id = sessions.remove(body['sessionToken']);
         if (id == null || !players.containsKey(id)) {
@@ -189,6 +230,45 @@ class FakePlayers {
           'google',
         ];
         return _ok(_linked(caller));
+      case 'POST link/apple':
+        final sub = _appleClaims(body);
+        if (sub == null) return _error(401, 'Bad Apple sign-in.');
+        if (apples.containsKey(sub)) {
+          return _error(
+            409,
+            'That Apple Account already has a player in this game.',
+          );
+        }
+        appleCodes.add(body['code'] as String?);
+        apples[sub] = caller;
+        player['methods'] = [
+          ...methods.where((m) => m != 'anonymous'),
+          'apple',
+        ];
+        return _ok(_linked(caller));
+      case 'POST me/email':
+        if (player['username'] == null) {
+          return _error(403, 'Add a username first.');
+        }
+        final email = (body['email'] as String).trim().toLowerCase();
+        if (player['email'] == email) return _ok({'sent': false});
+        adding[caller] = email;
+        inbox[email] = '${100000 + _next++}';
+        return _ok({'sent': true, 'email': email});
+      case 'POST me/email/verify':
+        final email = adding[caller];
+        if (email == null || inbox[email] != body['code']) {
+          return _error(400, 'That code is wrong.', code: 'code-wrong');
+        }
+        if (emails.containsKey(email)) {
+          return _error(409, 'Another player has that email.');
+        }
+        adding.remove(caller);
+        inbox.remove(email);
+        emails.removeWhere((_, p) => p == caller);
+        emails[email] = caller;
+        player['email'] = email;
+        return _ok({'player': _view(caller)});
       case 'POST link/username':
         final name = (body['username'] as String).toLowerCase();
         if (usernames.containsKey(name)) {
@@ -234,6 +314,25 @@ class FakePlayers {
             )
             as Map<String, Object?>;
     return claims['nonce'] == nonce ? claims['sub'] as String : null;
+  }
+
+  /// The Apple account in the body's token, if its nonce is the SHA-256 of
+  /// the body's, which is this game's.
+  String? _appleClaims(Map<String, Object?> body) {
+    final token = body['idToken'] as String?;
+    final nonce = body['nonce'] as String?;
+    if (token == null || nonce == null || !nonce.startsWith('$game.')) {
+      return null;
+    }
+    final claims =
+        jsonDecode(
+              utf8.decode(
+                base64Url.decode(base64Url.normalize(token.split('.')[1])),
+              ),
+            )
+            as Map<String, Object?>;
+    final hash = sha256.convert(utf8.encode(nonce)).toString();
+    return claims['nonce'] == hash ? claims['sub'] as String : null;
   }
 
   http.Response _ok(Object body) => http.Response(

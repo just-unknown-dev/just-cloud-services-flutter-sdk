@@ -19,6 +19,9 @@ library;
 export 'src/config.dart'
     show
         apiKey,
+        appleLoopbackPort,
+        appleReturnUrl,
+        appleServicesId,
         cloudEnvironment,
         cloudRoot,
         dataApiUrl,
@@ -29,6 +32,7 @@ export 'src/config.dart'
         playersGoogleClientId;
 export 'src/config_file.dart' show JustCloudPlatform;
 export 'src/data_api.dart' show DataApi, DataException;
+export 'src/apple/apple.dart';
 export 'src/google/google.dart';
 export 'src/just_cloud_analytics.dart';
 export 'src/just_cloud_auth.dart';

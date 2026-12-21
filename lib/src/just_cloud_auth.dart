@@ -8,14 +8,17 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'address.dart';
+import 'apple/apple.dart';
 import 'google/google.dart';
 import 'options.dart';
 import 'players_api.dart';
 import 'session_store.dart';
 
 /// Signs a game's players in to Just Cloud Services
-/// (docs/design/player-accounts.md): anonymously, with Google, or with a
-/// username and password. Each game has its own players.
+/// (docs/design/player-accounts.md): anonymously, with Google or Apple, or
+/// with a username and password, and an email for it. Each game has its own
+/// players, and its developer turns each way in on in the dashboard
+/// (Player accounts › Sign-in methods).
 ///
 /// ```dart
 /// JustCloud.initialize(DefaultJustCloudOptions.currentPlatform);
@@ -26,7 +29,8 @@ import 'session_store.dart';
 ///
 /// The game's developer adds Player accounts to its project first, in the
 /// dashboard. [signIn] resumes the player kept on this device, or makes an
-/// anonymous one. The rest — Google, usernames, linking, deleting — are
+/// anonymous one. The rest — Google, Apple, usernames and emails, linking,
+/// deleting — are
 /// methods of this class; they throw [PlayersException] with words a game
 /// can show. The other classes (data, leaderboards, files and the rest)
 /// take it, and call as its signed-in [player].
@@ -35,29 +39,34 @@ import 'session_store.dart';
 /// `JustCloudAuthProvider`, for the engine's `AuthManager`.
 class JustCloudAuth {
   /// [game] is its name on Play (its subdomain). It, [apiUrl],
-  /// [googleClientId] and [apiKey] default to `JustCloud.initialize`'s
-  /// options, then to the `--dart-define`s (`JUST_CLOUD_PLAYERS_API`,
-  /// `JUST_CLOUD_PLAYERS_GOOGLE_CLIENT_ID`, `JUST_CLOUD_API_KEY`); the
-  /// options' key only for the options' game. Without a game either way,
+  /// [googleClientId], [appleServicesId] and [apiKey] default to
+  /// `JustCloud.initialize`'s options, then to the `--dart-define`s
+  /// (`JUST_CLOUD_PLAYERS_API`, `JUST_CLOUD_PLAYERS_GOOGLE_CLIENT_ID`,
+  /// `JUST_CLOUD_APPLE_SERVICES_ID`, `JUST_CLOUD_API_KEY`); the options'
+  /// key only for the options' game. Without a game either way,
   /// it throws a [StateError]. Sessions are kept in [sessions]: unless
   /// given, [defaultSessionStore]'s, encrypted on Android and iOS.
   JustCloudAuth({
     String? game,
     String? apiUrl,
     String? googleClientId,
+    String? appleServicesId,
     String? apiKey,
     SessionStore? sessions,
     http.Client? client,
     GoogleSignIn? google,
+    AppleSignIn? apple,
     DateTime Function()? now,
   }) : this._(
          gameOr(game, 'JustCloudAuth'),
          apiUrl: apiUrl,
          googleClientId: googleClientId,
+         appleServicesId: appleServicesId,
          apiKey: apiKey,
          sessions: sessions,
          client: client,
          google: google,
+         apple: apple,
          now: now,
        );
 
@@ -65,13 +74,16 @@ class JustCloudAuth {
     this.game, {
     required String? apiUrl,
     required String? googleClientId,
+    required String? appleServicesId,
     required String? apiKey,
     required SessionStore? sessions,
     required http.Client? client,
     required GoogleSignIn? google,
+    required AppleSignIn? apple,
     required DateTime Function()? now,
   }) : apiUrl = apiUrl ?? defaultPlayersApi(),
        googleClientId = googleClientId ?? defaultGoogleClientId(),
+       appleServicesId = appleServicesId ?? defaultAppleServicesId(),
        apiKey = apiKey == null
            ? defaultApiKey(game)
            : (apiKey.isEmpty ? null : apiKey),
@@ -79,11 +91,17 @@ class JustCloudAuth {
        _client = client,
        _ownsClient = client == null,
        _google = google,
+       _apple = apple,
        _now = now ?? DateTime.now;
 
   final String game;
   final String apiUrl;
   final String googleClientId;
+
+  /// The game's Apple Services ID, for Apple's page (the web, Android,
+  /// Windows and Linux); empty for none. iOS and macOS sign in with the
+  /// app's bundle ID instead.
+  final String appleServicesId;
 
   /// The app's API key, which every call to the players API, and the data
   /// API's classes made with this provider, send; null for none. Not a
@@ -94,6 +112,7 @@ class JustCloudAuth {
   final DateTime Function() _now;
   http.Client? _client;
   GoogleSignIn? _google;
+  AppleSignIn? _apple;
 
   /// The signed-in player, or null; listen to it to follow sign-ins and
   /// sign-outs.
@@ -103,6 +122,9 @@ class JustCloudAuth {
   /// finish, when [initialize] took it back. The game shows it, then clears
   /// it.
   PlayersException? googleError;
+
+  /// As [googleError], for an Apple sign-in that left the page for Apple's.
+  PlayersException? appleError;
 
   String? _accessToken;
   DateTime? _accessExpires;
@@ -128,12 +150,21 @@ class JustCloudAuth {
   GoogleSignIn get _googleSignIn =>
       _google ??= createGoogleSignIn(game: game, clientId: googleClientId);
 
+  AppleSignIn get _appleSignIn =>
+      _apple ??= createAppleSignIn(game: game, servicesId: appleServicesId);
+
   // ── Signing in ─────────────────────────────────────────────────────────────
 
-  /// On the web, finishes a Google sign-in or link that left the page for
-  /// Google's: the answer is in the address. Its problems go in
-  /// [googleError]. Anywhere else, nothing to do until [signIn].
+  /// On the web, finishes a Google or Apple sign-in or link that left the
+  /// page for Google's or Apple's: the answer is in the address. Its
+  /// problems go in [googleError] or [appleError]. Anywhere else, nothing to
+  /// do until [signIn].
   Future<void> initialize() async {
+    await _returnedGoogle();
+    await _returnedApple();
+  }
+
+  Future<void> _returnedGoogle() async {
     final GoogleAnswer? answer;
     try {
       answer = await _googleSignIn.returned();
@@ -146,6 +177,22 @@ class JustCloudAuth {
       await _finishGoogle(answer);
     } on PlayersException catch (e) {
       googleError = e;
+    }
+  }
+
+  Future<void> _returnedApple() async {
+    final AppleAnswer? answer;
+    try {
+      answer = await _appleSignIn.returned();
+    } on PlayersException catch (e) {
+      appleError = e;
+      return;
+    }
+    if (answer == null) return;
+    try {
+      await _finishApple(answer);
+    } on PlayersException catch (e) {
+      appleError = e;
     }
   }
 
@@ -212,9 +259,21 @@ class JustCloudAuth {
     return _finishGoogle(answer);
   }
 
+  /// Signs in as an Apple Account's player in this game, or makes one. On
+  /// iOS and macOS, Apple's own sheet opens, for the app's bundle ID. On
+  /// Android, Windows and Linux, Apple's page opens in a browser (in the
+  /// game on Android), for the game's [appleServicesId]. On the web the page
+  /// leaves for Apple's and this never completes: the game's next
+  /// [initialize] finishes it. Only the account's ID is kept, never its
+  /// email or name. To keep an anonymous player's progress, [linkApple]
+  /// instead.
+  Future<Player> signInWithApple() async =>
+      _finishApple(await _appleSignIn.start(AppleIntent.signIn));
+
   /// A new player with a username (3–20 letters, digits, `_`, `.` or `-`)
-  /// and a password (8–128 characters). There's no email: a forgotten
-  /// password loses the account, unless Google is linked too.
+  /// and a password (8–128 characters). A forgotten password loses the
+  /// account, unless the player adds an email ([addEmail]), or links
+  /// Google or Apple too.
   Future<Player> signUpWithUsername(String username, String password) async =>
       _switchTo(await _api.signUpWithUsername(username, password));
 
@@ -230,6 +289,45 @@ class JustCloudAuth {
     final answer = await _googleSignIn.start(GoogleIntent.link);
     return _finishGoogle(answer);
   }
+
+  /// Adds the player's Apple Account, as [linkGoogle] adds Google's. A 409
+  /// means that account already has a player in this game: the game may
+  /// offer [signInWithApple].
+  Future<Player> linkApple() async {
+    await accessToken(); // signed in, before leaving for Apple
+    return _finishApple(await _appleSignIn.start(AppleIntent.link));
+  }
+
+  /// Sends a 6-digit code to [email], for the signed-in player, who has a
+  /// username. [verifyEmail] with the code adds it: they can then sign in
+  /// with it ([signInWithEmail]), and reset a forgotten password
+  /// ([requestPasswordReset]). Codes last 15 minutes; an address gets 5
+  /// emails an hour (a 429 with code `email-limit`). False when the email
+  /// is theirs already, and none was sent.
+  Future<bool> addEmail(String email) async =>
+      _api.addEmail(await accessToken(), email);
+
+  /// Adds the email [addEmail] sent [code] to. A wrong or old code is a
+  /// [PlayersException] with code `code-wrong`; 5 wrong tries end the code.
+  /// A 409 means another player of the game has the email.
+  Future<Player> verifyEmail(String code) async =>
+      _updated(await _api.verifyEmail(await accessToken(), code));
+
+  /// Signs in with a player's confirmed email and their password.
+  Future<Player> signInWithEmail(String email, String password) async =>
+      _switchTo(await _api.signInWithEmail(email, password));
+
+  /// Sends a code to reset the password to [email], if a player of this
+  /// game has it confirmed. It answers the same whether or not one does, so
+  /// it can't tell anyone whose email is whose.
+  Future<void> requestPasswordReset(String email) => _api.forgotPassword(email);
+
+  /// Sets [newPassword] with the [code] [requestPasswordReset] sent. Every
+  /// session of the player ends, on every device: they sign in again, with
+  /// [signInWithEmail] or their username. A wrong code is a
+  /// [PlayersException] with code `code-wrong`.
+  Future<void> resetPassword(String email, String code, String newPassword) =>
+      _api.resetPassword(email, code, newPassword);
 
   /// Adds a username and password to the signed-in player.
   Future<Player> linkUsername(String username, String password) async =>
@@ -336,6 +434,24 @@ class JustCloudAuth {
             await accessToken(),
             answer.idToken,
             answer.nonce,
+          ),
+        );
+    }
+  }
+
+  Future<Player> _finishApple(AppleAnswer answer) async {
+    switch (answer.intent) {
+      case AppleIntent.signIn:
+        return _switchTo(
+          await _api.apple(answer.idToken, answer.nonce, code: answer.code),
+        );
+      case AppleIntent.link:
+        return _linked(
+          await _api.linkApple(
+            await accessToken(),
+            answer.idToken,
+            answer.nonce,
+            code: answer.code,
           ),
         );
     }

@@ -77,6 +77,7 @@ class ConfigFile {
     required this.dataApi,
     required this.apps,
     this.playersGoogleClientId,
+    this.appleServicesId,
     String? project,
     this.environment = productionEnvironment,
   }) : project = project ?? game;
@@ -211,6 +212,7 @@ class ConfigFile {
       'playersGoogleClientId',
       'The config',
     );
+    final appleServicesId = optional(json, 'appleServicesId', 'The config');
 
     final apps = <ConfigApp>[];
     final list = json['apps'];
@@ -296,6 +298,7 @@ class ConfigFile {
       playersApi: playersApi!,
       dataApi: dataApi!,
       playersGoogleClientId: googleClientId,
+      appleServicesId: appleServicesId,
       apps: List.unmodifiable(apps),
     );
   }
@@ -334,8 +337,13 @@ class ConfigFile {
   /// The data API's address.
   final String dataApi;
 
-  /// The players' Google OAuth client ID, when the platform has one.
+  /// The players' Google OAuth client ID, when the game has Google
+  /// sign-in on.
   final String? playersGoogleClientId;
+
+  /// The game's Apple Services ID, when it has Sign in with Apple on with
+  /// one (Just Cloud Services 1.4.0).
+  final String? appleServicesId;
 
   /// The project's apps, in the config's order.
   final List<ConfigApp> apps;

@@ -32,13 +32,15 @@ import 'config_file.dart';
 class JustCloudOptions {
   /// Options as given. Those left out fall back to the `--dart-define`s
   /// (`JUST_CLOUD_PLAYERS_API`, `JUST_CLOUD_DATA_API`,
-  /// `JUST_CLOUD_PLAYERS_GOOGLE_CLIENT_ID`, `JUST_CLOUD_API_KEY`).
+  /// `JUST_CLOUD_PLAYERS_GOOGLE_CLIENT_ID`, `JUST_CLOUD_APPLE_SERVICES_ID`,
+  /// `JUST_CLOUD_API_KEY`).
   const JustCloudOptions({
     required this.game,
     this.environment = productionEnvironment,
     this.playersApi,
     this.dataApi,
     this.playersGoogleClientId,
+    this.appleServicesId,
     this.appId,
     this.apiKey,
   });
@@ -105,6 +107,7 @@ class JustCloudOptions {
       playersApi: file.playersApi,
       dataApi: file.dataApi,
       playersGoogleClientId: file.playersGoogleClientId,
+      appleServicesId: file.appleServicesId,
       appId: app.appId,
       apiKey: app.apiKey,
     );
@@ -129,6 +132,10 @@ class JustCloudOptions {
   /// The players' Google OAuth client ID, for Google sign-in.
   final String? playersGoogleClientId;
 
+  /// The game's Apple Services ID, for Sign in with Apple through Apple's
+  /// web page (the web, Android, Windows and Linux).
+  final String? appleServicesId;
+
   /// The app's ID in the project, `{game}:{platform}:{10 letters and
   /// digits}`.
   final String? appId;
@@ -145,6 +152,7 @@ class JustCloudOptions {
       other.playersApi == playersApi &&
       other.dataApi == dataApi &&
       other.playersGoogleClientId == playersGoogleClientId &&
+      other.appleServicesId == appleServicesId &&
       other.appId == appId &&
       other.apiKey == apiKey;
 
@@ -155,6 +163,7 @@ class JustCloudOptions {
     playersApi,
     dataApi,
     playersGoogleClientId,
+    appleServicesId,
     appId,
     apiKey,
   );
@@ -173,7 +182,7 @@ class JustCloudOptions {
 /// ```
 ///
 /// Each class takes from [options] what it isn't given: the game, the APIs'
-/// addresses, the Google client ID and the API key. What a class is given
+/// addresses, the Google client ID, the Apple Services ID and the API key. What a class is given
 /// comes first, then [options], then the `--dart-define`s.
 abstract final class JustCloud {
   static JustCloudOptions? _options;
@@ -216,6 +225,11 @@ String defaultDataApi() =>
 String defaultGoogleClientId() =>
     _set(JustCloud.options?.playersGoogleClientId) ??
     config.playersGoogleClientId;
+
+/// The game's Apple Services ID: [JustCloud.options]', or
+/// `JUST_CLOUD_APPLE_SERVICES_ID`.
+String defaultAppleServicesId() =>
+    _set(JustCloud.options?.appleServicesId) ?? config.appleServicesId;
 
 /// The API key for [game]: [JustCloud.options]' when they're [game]'s (a
 /// key works for its own game only), or `JUST_CLOUD_API_KEY`; null for
