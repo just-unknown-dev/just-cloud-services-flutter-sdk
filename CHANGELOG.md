@@ -46,6 +46,10 @@ Needs Just Cloud Services 1.4.0, where each game sets up its own ways in
   `dataExport()`. The server makes one JSON file of everything the game
   keeps about the player and gives a link to download it, for 24 hours. New
   refusal code: `exports-daily-limit`.
+- **Extra boards for community games:** `publish` and `update` take
+  `boards`, up to two of `CommunityBoardKind.levels`, `survival` and
+  `fastest`, beside the game's own `board`; `CommunityGame.boards` lists
+  them, each a `CommunityBoard` with its `kind`.
 - Google and Apple share the page a game serves on 127.0.0.1 while a
   sign-in runs in a browser; Apple's waits on port 47127, Google's on
   47126.

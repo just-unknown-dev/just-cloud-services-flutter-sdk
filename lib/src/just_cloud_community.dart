@@ -42,6 +42,25 @@ enum CommunityBoardOrder {
   low,
 }
 
+/// What an extra board of a community game ranks, beside the game's own
+/// board. A game has up to [JustCloudCommunity.maxExtraBoards] open.
+enum CommunityBoardKind {
+  /// Levels won: higher is better, 0 to 1,000.
+  levels(CommunityBoardOrder.high),
+
+  /// The longest survival in milliseconds: higher is better, 0 to
+  /// 86,400,000 (a day).
+  survival(CommunityBoardOrder.high),
+
+  /// The fastest win in milliseconds: lower is better, 500 to 3,600,000.
+  fastest(CommunityBoardOrder.low);
+
+  const CommunityBoardKind(this.order);
+
+  /// How it ranks: fixed by the kind.
+  final CommunityBoardOrder order;
+}
+
 /// Why a player reports a community game.
 enum CommunityReportReason {
   /// Rude, hateful or not fit for the game's players.
@@ -70,25 +89,34 @@ class CommunityBoard {
     required this.id,
     required this.order,
     required this.open,
+    this.kind,
   });
 
-  /// [json] as the data API sends it: `{id, order, on}`.
+  /// [json] as the data API sends it: `{id, order, on}`, and an extra
+  /// board's `kind`.
   factory CommunityBoard.fromJson(Map<String, Object?> json) => CommunityBoard(
     id: stringOf(json, 'id'),
     order: json['order'] == 'low'
         ? CommunityBoardOrder.low
         : CommunityBoardOrder.high,
     open: json['on'] != false,
+    kind: CommunityBoardKind.values
+        .where((k) => k.name == json['kind'])
+        .firstOrNull,
   );
 
-  /// `u-` and the game's ID.
+  /// `u-` and the game's ID, and for an extra board `-` and its [kind].
   final String id;
 
   final CommunityBoardOrder order;
 
   /// Whether it takes scores: its creator closes it by updating the game
-  /// with `closeBoard`. A closed board keeps its scores, and still shows.
+  /// with `closeBoard`, or an extra one with `boards` that leave it out. A
+  /// closed board keeps its scores, and still shows.
   final bool open;
+
+  /// What an extra board ranks: null for the game's own board.
+  final CommunityBoardKind? kind;
 }
 
 /// A game a player made, as listings show it: not its levels, which
@@ -108,6 +136,7 @@ class CommunityGame {
     this.card,
     this.mode,
     this.board,
+    this.boards = const [],
     this.created,
     this.updated,
     this.hiddenBy,
@@ -116,9 +145,9 @@ class CommunityGame {
   });
 
   /// [json] as the data API sends it: `{id, rev, creator, creatorName,
-  /// title, description, card, mode, levels, bytes, board, state, created,
-  /// updated}`, and in its creator's answers `hiddenBy`, `reports` and
-  /// `guestReports`.
+  /// title, description, card, mode, levels, bytes, board, boards, state,
+  /// created, updated}`, and in its creator's answers `hiddenBy`, `reports`
+  /// and `guestReports`.
   factory CommunityGame.fromJson(Map<String, Object?> json) {
     final board = json['board'];
     final card = json['card'];
@@ -138,6 +167,16 @@ class CommunityGame {
       board: board is Map<String, Object?>
           ? CommunityBoard.fromJson(board)
           : null,
+      // Before Just Cloud Services 1.4.0, there are none. A kind this SDK
+      // doesn't know is left out.
+      boards: json['boards'] is List
+          ? [
+              for (final b in listOf(json, 'boards'))
+                if (CommunityBoard.fromJson(b) case final extra
+                    when extra.kind != null)
+                  extra,
+            ]
+          : const [],
       state: json['state'] == 'hidden'
           ? CommunityGameState.hidden
           : CommunityGameState.live,
@@ -180,6 +219,11 @@ class CommunityGame {
 
   /// Its board: null for none.
   final CommunityBoard? board;
+
+  /// Its extra boards, open or closed, each with its [CommunityBoard.kind]:
+  /// levels won, the longest survival, the fastest win. Most games have
+  /// none.
+  final List<CommunityBoard> boards;
 
   /// Whether players see it. Anyone else only ever sees live games.
   final CommunityGameState state;
@@ -272,6 +316,7 @@ class CommunitySavedGame {
 ///     title: 'Canyon run',
 ///     content: {'levels': [level]},
 ///     board: CommunityBoardOrder.high,
+///     boards: {CommunityBoardKind.levels},
 ///     terms: 1,
 ///   );
 /// }
@@ -296,7 +341,7 @@ class CommunitySavedGame {
 /// games, and for an update from an old revision ([DataException.rev]);
 /// 413 for content over 256 KB; 429 past 10 publishes and updates, 30
 /// tries at them (refused ones count), or 30 reports, an hour; 507
-/// `community-full` when the project has 10,000.
+/// `community-full` when the project has 100,000.
 class JustCloudCommunity {
   /// [apiUrl] defaults to `JustCloud.initialize`'s options, then
   /// `JUST_CLOUD_DATA_API`. Calls send [auth]'s API key.
@@ -314,6 +359,9 @@ class JustCloudCommunity {
 
   /// The most levels a game has.
   static const maxLevels = 10;
+
+  /// The most extra boards a game has open, beside its own.
+  static const maxExtraBoards = 2;
 
   /// The biggest content, and card, as compact JSON.
   static const maxContentBytes = 256 * 1024;
@@ -396,7 +444,8 @@ class JustCloudCommunity {
   /// its kind, 1 to 20 lowercase letters, digits or `-`), and [content], a
   /// JSON object with 1 to 10 `levels` (objects), up to 256 KB as compact
   /// JSON: what's in a level is the game's to check. With [board], the
-  /// server makes its board at once. [terms] is the community terms'
+  /// server makes its board at once, and with [boards] up to
+  /// [maxExtraBoards] extra ones beside it. [terms] is the community terms'
   /// version the player accepted ([JustCloudCommunity.terms]).
   ///
   /// Every word in the title, description, card and content is checked
@@ -410,6 +459,7 @@ class JustCloudCommunity {
     String? mode,
     required Map<String, Object?> content,
     CommunityBoardOrder? board,
+    Set<CommunityBoardKind> boards = const {},
     required int terms,
   }) async => CommunityGame.fromJson(
     objectOf(
@@ -425,6 +475,7 @@ class JustCloudCommunity {
           terms: terms,
           board: board == null ? null : {'order': board.name},
           sendBoard: board != null,
+          boards: boards.isEmpty ? null : boards,
         ),
       ),
       'game',
@@ -435,9 +486,11 @@ class JustCloudCommunity {
   /// its ID, board and scores, and players' saves stay. Its fields are as
   /// [publish]'s, all sent again. Its board stays as it is unless
   /// [board] (opens it, or makes it; its order can't change) or
-  /// [closeBoard] (it keeps its scores) says otherwise. A hidden game stays
-  /// hidden. If it changed since [rev], a 409 says its [DataException.rev]
-  /// now: load it again, then change it.
+  /// [closeBoard] (it keeps its scores) says otherwise. So do its extra
+  /// boards unless [boards] says which are to be open: those in it are
+  /// opened or made, the others closed. A hidden game stays hidden. If it
+  /// changed since [rev], a 409 says its [DataException.rev] now: load it
+  /// again, then change it.
   Future<CommunityGame> update(
     String id, {
     required int rev,
@@ -448,6 +501,7 @@ class JustCloudCommunity {
     required Map<String, Object?> content,
     CommunityBoardOrder? board,
     bool closeBoard = false,
+    Set<CommunityBoardKind>? boards,
     required int terms,
   }) async {
     if (board != null && closeBoard) {
@@ -469,6 +523,7 @@ class JustCloudCommunity {
               terms: terms,
               board: board == null ? null : {'order': board.name},
               sendBoard: board != null || closeBoard,
+              boards: boards,
             ),
           },
         ),
@@ -477,8 +532,8 @@ class JustCloudCommunity {
     );
   }
 
-  /// Deletes the player's game [id]: its board and players' saves for it go
-  /// too. Only its creator can.
+  /// Deletes the player's game [id]: its boards and players' saves for it
+  /// go too. Only its creator can.
   Future<void> delete(String id) async {
     await _api.call('DELETE', 'community/${_checked(id)}');
   }
@@ -541,6 +596,7 @@ class JustCloudCommunity {
     required int terms,
     required Map<String, Object?>? board,
     required bool sendBoard,
+    required Set<CommunityBoardKind>? boards,
   }) {
     final shownAs = title.trim();
     final about = description?.trim() ?? '';
@@ -569,6 +625,8 @@ class JustCloudCommunity {
       else
         'A community game’s content has 1 to $maxLevels levels, each an '
             'object.',
+      if (boards != null && boards.length > maxExtraBoards)
+        'A community game has at most $maxExtraBoards extra boards.',
     ];
     if (problems.isNotEmpty) throw DataException(400, problems);
     if (utf8.encode(jsonEncode(content)).length > maxContentBytes) {
@@ -584,6 +642,7 @@ class JustCloudCommunity {
       'mode': ?mode,
       'content': content,
       if (sendBoard) 'board': board,
+      if (boards != null) 'boards': [for (final kind in boards) kind.name],
       'terms': terms,
     };
   }

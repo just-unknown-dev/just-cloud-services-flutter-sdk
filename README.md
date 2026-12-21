@@ -656,7 +656,7 @@ await analytics.stop();
 
 Games players make with the game and share with its other players: levels
 in the game's own format, a title, a description and a card for the feed,
-and a board of its own. The developer turns community games on in the
+and boards of its own. The developer turns community games on in the
 dashboard's Storage settings (Storage and Player accounts must be on).
 
 Any player reads the feed, plays the games and reports them. Only players
@@ -672,11 +672,17 @@ final game = await community.publish(
   description: 'Three jumps, then a fourth.',
   content: {'format': 1, 'levels': [level]},
   board: CommunityBoardOrder.high, // or .low: fastest win, in milliseconds
+  boards: {CommunityBoardKind.levels}, // up to 2 more: levels won here
   terms: JustCloudCommunity.terms,
 );
 final page = await community.list(); // 50 at a time, newest first
 final played = await community.content(page.games.first.id);
 await boards.submit(game.board!.id, score); // a JustCloudLeaderboards
+for (final extra in game.boards) {
+  if (extra.open && extra.kind == CommunityBoardKind.levels) {
+    await boards.submit(extra.id, levelsWon);
+  }
+}
 final saves = community.saves(game.id);
 await saves.set('level', 3);
 ```
@@ -685,17 +691,29 @@ await saves.set('level', 3);
 |---|---|
 | `list(cursor:, mine:, creator:)` | Live games and the player's own hidden ones, newest first; with `mine` only the player's own, with `creator` one player's. Their own come with `hiddenBy`, `reports` and `guestReports` |
 | `get(id)`, `content(id)` | The game; with its levels, from a download signed for 10 minutes. A hidden game is a 404, except to its creator |
-| `publish(title:, description:, card:, mode:, content:, board:, terms:)` | Its title is 1–40 characters on one line, the description up to 300, the card up to 2 KB as JSON, and `content` a JSON object with 1–10 `levels`, up to 256 KB. Every word is checked (`text-refused`) |
-| `update(id, rev:, …, board:, closeBoard:)` | In place, from its revision: the ID, board, scores and saves stay. A 409 says its `rev` now |
-| `delete(id)` | Only its creator can; its board and saves go too |
+| `publish(title:, description:, card:, mode:, content:, board:, boards:, terms:)` | Its title is 1–40 characters on one line, the description up to 300, the card up to 2 KB as JSON, and `content` a JSON object with 1–10 `levels`, up to 256 KB. Every word is checked (`text-refused`) |
+| `update(id, rev:, …, board:, closeBoard:, boards:)` | In place, from its revision: the ID, boards, scores and saves stay. `boards` says which extra ones are open; left out, they stay as they are. A 409 says its `rev` now |
+| `delete(id)` | Only its creator can; its boards and saves go too |
 | `report(id, reason, note:)` | `offensive`, `spam`, `broken`, `cheating` or `other`, once a player. Reports by players with an account from five places (addresses) hide it until the developer looks; guests' are counted but never hide one |
 | `saves(id)` | A `CommunitySaves`: 10 keys and 16 KB for that game, as `JustCloudData` (`get`, `getAll`, `set`, `setMany`, `delete`), and `deleteAll` |
 | `savedGames()` | The games the player has saves for, up to 100 |
 
 A player publishes up to 20 games (hidden ones count) and 10 publishes or
-updates an hour, from 30 tries (refused ones count); a project holds 10,000. A board ranks the best score
+updates an hour, from 30 tries (refused ones count); a project holds 100,000. A board ranks the best score
 (`high`, 0–1,000,000,000) or the fastest win (`low`, 500–3,600,000 ms),
 keeps each player's best, never resets, and takes a score every 2 seconds.
+
+A game may have up to two extra boards beside its own, of three kinds:
+
+| `CommunityBoardKind` | Ranks |
+|---|---|
+| `levels` | Levels won, the most first (0–1,000) |
+| `survival` | The longest survival, in milliseconds (up to a day) |
+| `fastest` | The fastest win, in milliseconds (500–3,600,000) |
+
+`game.boards` lists them with their IDs, which `JustCloudLeaderboards` reads
+and scores as any board's. Extra boards need Just Cloud Services 1.4.0.
+
 A player blocks a creator with `JustCloudFriends.block`.
 
 ## Comments

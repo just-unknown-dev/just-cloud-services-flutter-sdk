@@ -226,6 +226,89 @@ void main() {
     },
   );
 
+  test('extra boards: published with a game, listed, closed, made and '
+      'scored on', () async {
+    await auth.signUpWithUsername('Ana', 'password one');
+    final c = community();
+    final plain = await publish(c);
+    expect(plain.boards, isEmpty);
+    expect(server.bodies.last.containsKey('boards'), isFalse);
+
+    final game = await c.publish(
+      title: 'Canyon run',
+      content: levels(2),
+      board: CommunityBoardOrder.high,
+      boards: {CommunityBoardKind.levels, CommunityBoardKind.fastest},
+      terms: JustCloudCommunity.terms,
+    );
+    expect(server.bodies.last['boards'], ['levels', 'fastest']);
+    expect(
+      [for (final b in game.boards) (b.id, b.kind, b.order, b.open)],
+      [
+        (
+          'u-${game.id}-levels',
+          CommunityBoardKind.levels,
+          CommunityBoardOrder.high,
+          true,
+        ),
+        (
+          'u-${game.id}-fastest',
+          CommunityBoardKind.fastest,
+          CommunityBoardOrder.low,
+          true,
+        ),
+      ],
+    );
+    expect(game.board!.kind, isNull);
+    for (final kind in CommunityBoardKind.values) {
+      expect(kind.order == CommunityBoardOrder.low, kind.name == 'fastest');
+    }
+    expect((await c.list()).games.first.boards, hasLength(2));
+
+    Future<CommunityGame> update(int rev, [Set<CommunityBoardKind>? boards]) =>
+        c.update(
+          game.id,
+          rev: rev,
+          title: 'Canyon run',
+          content: levels(2),
+          boards: boards,
+          terms: JustCloudCommunity.terms,
+        );
+    Map<String, bool> open(CommunityGame g) => {
+      for (final b in g.boards) b.kind!.name: b.open,
+    };
+    expect(open(await update(1)), {'levels': true, 'fastest': true});
+    expect(server.bodies.last.containsKey('boards'), isFalse);
+    expect(open(await update(2, {CommunityBoardKind.survival})), {
+      'levels': false,
+      'survival': true,
+      'fastest': false,
+    });
+    expect(open(await update(3, {})).values, everyElement(isFalse));
+    expect(server.bodies.last['boards'], isEmpty);
+
+    final sent = server.calls.length;
+    await expectLater(
+      update(4, CommunityBoardKind.values.toSet()),
+      throwsA(isA<DataException>().having((e) => e.status, 'status', 400)),
+    );
+    expect(server.calls.length, sent, reason: 'refused before calling');
+  });
+
+  test('a game from a server without extra boards, or with a kind this SDK '
+      'doesn’t know', () {
+    expect(CommunityGame.fromJson(const {'id': 'g'}).boards, isEmpty);
+    final game = CommunityGame.fromJson(const {
+      'id': 'g',
+      'boards': [
+        {'id': 'u-g-combo', 'kind': 'combo', 'order': 'high', 'on': true},
+        {'id': 'u-g-levels', 'kind': 'levels', 'order': 'high', 'on': false},
+      ],
+    });
+    expect(game.boards.single.kind, CommunityBoardKind.levels);
+    expect(game.boards.single.open, isFalse);
+  });
+
   test('titles, descriptions, cards, modes and content are checked before '
       'calling', () async {
     await auth.signUpWithUsername('Ana', 'password one');

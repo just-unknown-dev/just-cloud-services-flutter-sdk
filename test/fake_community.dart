@@ -74,6 +74,7 @@ class FakeCommunity {
           'board': board == null
               ? null
               : {'id': 'u-$id', 'order': board['order'], 'on': true},
+          'boards': _boards(id, const [], body),
           'state': 'live',
           'created': '2026-12-19T10:00:00.000Z',
           'updated': '2026-12-19T10:00:00.000Z',
@@ -170,6 +171,7 @@ class FakeCommunity {
                   'on': true,
                 };
         }
+        game['boards'] = _boards(id, game['boards'] as List, body);
         contents[id] = _content(body);
         return _ok({'game': _view(game, me)});
       case ('DELETE', []):
@@ -242,6 +244,28 @@ class FakeCommunity {
 
   Map<String, Object?> _content(Map<String, Object?> body) =>
       body['content'] as Map<String, Object?>;
+
+  /// A game's extra boards after an upload of [body], [had] before it: those
+  /// it lists open, the others closed; left out, as they were.
+  List<Map<String, Object?>> _boards(
+    String id,
+    List<Object?> had,
+    Map<String, Object?> body,
+  ) {
+    final was = had.cast<Map<String, Object?>>();
+    final asked = body['boards'] as List?;
+    if (asked == null) return was;
+    return [
+      for (final kind in const ['levels', 'survival', 'fastest'])
+        if (asked.contains(kind) || was.any((b) => b['kind'] == kind))
+          {
+            'id': 'u-$id-$kind',
+            'kind': kind,
+            'order': kind == 'fastest' ? 'low' : 'high',
+            'on': asked.contains(kind),
+          },
+    ];
+  }
 
   /// The server's checks a test reaches past the SDK's own.
   http.Response? _refused(Map<String, Object?> body) {

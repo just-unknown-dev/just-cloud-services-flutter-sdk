@@ -42,6 +42,9 @@ class FakeData {
   /// "METHOD path?query", call by call.
   final calls = <String>[];
 
+  /// The JSON body of each call signed in, in order: empty for none.
+  final bodies = <Map<String, Object?>>[];
+
   /// Each call's headers, in the order of [calls]. The game's API keys are
   /// [players]' ([FakePlayers.keys]).
   final headers = <Map<String, String>>[];
@@ -200,6 +203,7 @@ class FakeData {
     final body = req.body.isEmpty
         ? const <String, Object?>{}
         : jsonDecode(req.body) as Map<String, Object?>;
+    bodies.add(body);
     final keys = req.url.queryParameters['keys']?.split(',');
     Map<String, Object?> items(Map<String, Stored>? from) => {
       'items': [
