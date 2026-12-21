@@ -92,18 +92,16 @@ class JustCloudAnalytics {
        _lifecycle = null,
        _now = DateTime.now;
 
-  /// For tests: calls through [api], follows [lifecycle] (nothing, unless
+  /// For tests: calls through [api], follows `lifecycle` (nothing, unless
   /// given) instead of the app's, and tells the time with [now].
   JustCloudAnalytics.using(
     DataApi api, {
-    required SessionStore store,
-    Stream<AppLifecycleState>? lifecycle,
+    required this._store,
+    this._lifecycle,
     DateTime Function()? now,
     this.flushEvery = const Duration(seconds: 60),
   }) : _api = api,
-       _store = store,
        _followsApp = false,
-       _lifecycle = lifecycle,
        _now = now ?? DateTime.now;
 
   /// The most events in one request.

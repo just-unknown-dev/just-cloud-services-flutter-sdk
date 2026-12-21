@@ -30,8 +30,7 @@ AppleSignIn createAppleSignIn({
 /// brings: the token is for the app's bundle ID, which the project's iOS or
 /// macOS app has (Settings › Apps & keys).
 class NativeAppleSignIn implements AppleSignIn {
-  NativeAppleSignIn({required this.game, SignInWithApplePlatform? platform})
-    : _platform = platform;
+  NativeAppleSignIn({required this.game, this._platform});
 
   final String game;
   final SignInWithApplePlatform? _platform;

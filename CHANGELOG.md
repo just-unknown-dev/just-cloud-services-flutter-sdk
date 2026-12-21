@@ -1,9 +1,8 @@
 # Changelog
 
-## 1.4.0 (unreleased)
+## 1.4.0
 
-Needs Just Cloud Services 1.4.0, where each game sets up its own ways in
-(docs/design/sign-in-methods.md in just_cloud_services).
+Needs Just Cloud Services 1.4.0, where each game sets up its own ways in.
 
 - **Sign in with Apple:** `signInWithApple()` and `linkApple()`. iOS and
   macOS use Apple's own sheet, through aboutyou.com's `sign_in_with_apple`

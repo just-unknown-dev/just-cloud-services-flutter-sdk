@@ -78,8 +78,8 @@ class JustCloudAuth {
     required String? apiKey,
     required SessionStore? sessions,
     required http.Client? client,
-    required GoogleSignIn? google,
-    required AppleSignIn? apple,
+    required this._google,
+    required this._apple,
     required DateTime Function()? now,
   }) : apiUrl = apiUrl ?? defaultPlayersApi(),
        googleClientId = googleClientId ?? defaultGoogleClientId(),
@@ -90,8 +90,6 @@ class JustCloudAuth {
        _sessions = sessions ?? defaultSessionStore(),
        _client = client,
        _ownsClient = client == null,
-       _google = google,
-       _apple = apple,
        _now = now ?? DateTime.now;
 
   final String game;
