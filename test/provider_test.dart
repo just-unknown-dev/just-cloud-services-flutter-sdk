@@ -246,6 +246,57 @@ void main() {
     expect(store.values, isEmpty);
   });
 
+  test(
+    "the player's data as a file: asked for, being made, then its link",
+    () async {
+      final p = provider();
+      await expectLater(
+        p.dataExport(),
+        throwsA(anything),
+        reason: 'signed out',
+      );
+      final user = await p.signIn();
+      server.calls.clear();
+      final none = await p.dataExport();
+      expect(none.state, DataExportState.none);
+      expect([
+        none.asked,
+        none.bytes,
+        none.until,
+        none.url,
+      ], everyElement(isNull));
+
+      final asked = await p.requestDataExport();
+      expect(asked.state, DataExportState.making);
+      expect(asked.asked, DateTime.utc(2026, 12, 21, 10));
+      expect(asked.url, isNull);
+      server.exports[user.id] = {
+        'state': 'ready',
+        'asked': '2026-12-21T10:00:00Z',
+        'bytes': 18432,
+        'until': '2026-12-22T10:00:00Z',
+        'url': 'https://files.example/exports/x.json?signed=1',
+      };
+      final ready = await p.dataExport();
+      expect(ready.state, DataExportState.ready);
+      expect(ready.bytes, 18432);
+      expect(ready.until, DateTime.utc(2026, 12, 22, 10));
+      expect(
+        ready.url,
+        Uri.parse('https://files.example/exports/x.json?signed=1'),
+      );
+      expect(server.calls, [
+        'GET me/export',
+        'POST me/export',
+        'GET me/export',
+      ]);
+
+      // From a server that knows no exports.
+      server.exports[user.id] = {'player': user.id};
+      await expectLater(p.dataExport(), throwsA(isA<PlayersException>()));
+    },
+  );
+
   test('deleting goes with the kept session: with player accounts off, or '
       'the access token run out', () async {
     final p = provider();

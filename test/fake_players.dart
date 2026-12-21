@@ -105,6 +105,17 @@ class FakePlayers {
     return {'player': _view(id), 'accessToken': token, 'expiresIn': 3600};
   }
 
+  /// The files of players' data asked for, by player ID, as the API sends
+  /// them.
+  final exports = <String, Map<String, Object?>>{};
+  static const _noExport = <String, Object?>{
+    'state': 'none',
+    'asked': null,
+    'bytes': null,
+    'until': null,
+    'url': null,
+  };
+
   String _new(List<String> methods, {String? username}) {
     final id = _id();
     players[id] = {'methods': methods, 'username': username};
@@ -290,6 +301,16 @@ class FakePlayers {
         final keep = body['sessionToken'];
         sessions.removeWhere((s, p) => p == caller && s != keep);
         return _ok({'changed': true});
+      case 'GET me/export':
+        return _ok(exports[caller] ?? _noExport);
+      case 'POST me/export':
+        return _ok(
+          exports[caller] ??= {
+            ..._noExport,
+            'state': 'making',
+            'asked': '2026-12-21T10:00:00Z',
+          },
+        );
       case 'DELETE me':
         players.remove(caller);
         sessions.removeWhere((_, id) => id == caller);

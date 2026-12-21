@@ -358,6 +358,21 @@ class JustCloudAuth {
     await _sessions.delete(_key);
   }
 
+  /// Has a file made of everything the game keeps about the player, for them
+  /// to download ([DataExport]). The server makes it in the background,
+  /// usually in under a minute: ask [dataExport] every few seconds until
+  /// it's ready, then open its `url` in the browser. The file is kept 24
+  /// hours, and asking again in that time answers with the same one. Throws
+  /// [PlayersException]; a 429 with code `exports-daily-limit` means the
+  /// game's players have asked for all it makes in a day. (Just Cloud
+  /// Services 1.4.0.)
+  Future<DataExport> requestDataExport() async =>
+      _api.requestDataExport(await accessToken());
+
+  /// Where the file of the player's data is up to, asked for by
+  /// [requestDataExport] on any of their devices.
+  Future<DataExport> dataExport() async => _api.dataExport(await accessToken());
+
   /// Deletes the player, their ways of signing in and their sessions, for
   /// good, with their cloud data, scores and files. (Stores require games
   /// with accounts to offer this.) It goes with the session kept on this

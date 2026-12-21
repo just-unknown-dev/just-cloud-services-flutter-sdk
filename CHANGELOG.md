@@ -42,6 +42,10 @@ Needs Just Cloud Services 1.4.0, where each game sets up its own ways in
   `progress(id, n)` and `unlock(id)`. The developer makes them in the
   dashboard; the server keeps each player's progress, which only rises,
   and says which call unlocked one (`unlockedNow`).
+- **A player's data as a file:** `JustCloudAuth.requestDataExport()` and
+  `dataExport()`. The server makes one JSON file of everything the game
+  keeps about the player and gives a link to download it, for 24 hours. New
+  refusal code: `exports-daily-limit`.
 - Google and Apple share the page a game serves on 127.0.0.1 while a
   sign-in runs in a browser; Apple's waits on port 47127, Google's on
   47126.

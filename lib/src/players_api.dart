@@ -82,6 +82,60 @@ class Player {
       'Player ${id.substring(0, 6).toUpperCase()}';
 }
 
+/// Where a file of a player's data is up to. [none] is also one of more than
+/// 24 hours ago: it's gone, and another can be asked for.
+enum DataExportState { none, making, ready, failed }
+
+/// A file of everything the game keeps about its player (Just Cloud Services
+/// 1.4.0): their account, data, scores, achievements, wallet, comments,
+/// friends and a list of their files, as JSON.
+class DataExport {
+  const DataExport({
+    required this.state,
+    this.asked,
+    this.bytes,
+    this.until,
+    this.url,
+  });
+
+  /// [json] as the API sends it: `{state, asked, bytes, until, url}`.
+  factory DataExport.fromJson(Map<String, Object?> json) {
+    DateTime? time(Object? value) =>
+        value is String ? DateTime.tryParse(value) : null;
+    final state = DataExportState.values.asNameMap()[json['state']];
+    if (state == null) {
+      throw const PlayersException(null, [
+        'The server sent back no data export.',
+      ]);
+    }
+    final bytes = json['bytes'];
+    final url = json['url'];
+    return DataExport(
+      state: state,
+      asked: time(json['asked']),
+      bytes: bytes is num ? bytes.toInt() : null,
+      until: time(json['until']),
+      url: url is String ? Uri.tryParse(url) : null,
+    );
+  }
+
+  final DataExportState state;
+
+  /// When it was asked for.
+  final DateTime? asked;
+
+  /// The file's size, once it's [DataExportState.ready].
+  final int? bytes;
+
+  /// When the file is deleted, 24 hours after it was asked for.
+  final DateTime? until;
+
+  /// Where to download the file, once it's [DataExportState.ready]: open it
+  /// in the browser. It works for 10 minutes, for anyone who has it; ask
+  /// again for a new one.
+  final Uri? url;
+}
+
 /// The player a link answers with: from Just Cloud Services 1.2.0, with an
 /// access token that says how they sign in now, so services that need an
 /// account (publishing community games) take it at once. [accessToken] and
@@ -404,6 +458,19 @@ class PlayersApi {
     },
     once: true,
   );
+
+  /// Where the file of [accessToken]'s player's data is up to.
+  Future<DataExport> dataExport(String accessToken) async =>
+      DataExport.fromJson(
+        await _call('GET', 'me/export', accessToken: accessToken),
+      );
+
+  /// Has that file made, or answers with the one being made or made in the
+  /// last 24 hours: asking twice makes one.
+  Future<DataExport> requestDataExport(String accessToken) async =>
+      DataExport.fromJson(
+        await _call('POST', 'me/export', accessToken: accessToken),
+      );
 
   /// Deletes the player, as [accessToken] says, or with no access token, as
   /// [sessionToken] (a live session of theirs) says. A session token works

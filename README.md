@@ -196,6 +196,7 @@ and the start of their ID ("Player ABC234"), never the username:
 | `signInWithEmail(email, p)` | Signs in with a confirmed email and the username's password |
 | `requestPasswordReset(email)`, `resetPassword(email, code, p)` | A forgotten password: a code by email, then a new password; every session ends |
 | `changePassword(current, next)` | Signs the player's other devices out; this one stays signed in |
+| `requestDataExport()`, `dataExport()` | Has a file made of everything the game keeps about the player, and says when it's ready, with a link to open in the browser. Kept 24 hours |
 | `deleteAccount()` | Deletes the player for good (app stores require it). It goes with the session kept on the device, so it works while the game has player accounts off |
 | `signOut()` | Ends this device's session. Never throws: the device is signed out either way |
 | `signOutEverywhere()` | Ends every device's session, this one's too: for a lost phone |
