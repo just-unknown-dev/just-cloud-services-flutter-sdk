@@ -96,6 +96,9 @@ class FakePlayers {
   List<String> _methods(String id) =>
       List.of((players[id]!['methods'] as List).cast<String>());
 
+  /// Whether a new password comes with a new access token, as from 1.4.0.
+  bool passwordAnswersToken = true;
+
   /// A link's answer: the player, and from 1.2.0 a new access token.
   Map<String, Object?> _linked(String id) {
     if (!linkAnswersToken) return {'player': _view(id)};
@@ -303,7 +306,8 @@ class FakePlayers {
         passwords[caller] = body['newPassword'] as String;
         final keep = body['sessionToken'];
         sessions.removeWhere((s, p) => p == caller && s != keep);
-        return _ok({'changed': true});
+        if (!passwordAnswersToken) return _ok({'changed': true});
+        return _ok({'changed': true, ..._linked(caller)}..remove('player'));
       case 'GET me/export':
         return _ok(exports[caller] ?? _noExport);
       case 'POST me/export':

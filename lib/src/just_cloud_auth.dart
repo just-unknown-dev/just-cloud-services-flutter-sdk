@@ -342,12 +342,13 @@ class JustCloudAuth {
   Future<void> changePassword(String password, String newPassword) async {
     final access = await accessToken();
     final kept = await _kept();
-    await _api.changePassword(
+    final token = await _api.changePassword(
       access,
       password,
       newPassword,
       sessionToken: kept?.token,
     );
+    if (token != null) _useToken(token.accessToken, token.expiresIn);
   }
 
   /// Signs the player out on every device, this one too: for a lost phone,
@@ -490,9 +491,7 @@ class JustCloudAuth {
   }
 
   Future<Player> _signedIn(SignedIn s) async {
-    _accessToken = s.accessToken;
-    // A minute's margin, so a call doesn't leave with a token about to lapse.
-    _accessExpires = _now().add(s.expiresIn - const Duration(minutes: 1));
+    _useToken(s.accessToken, s.expiresIn);
     await _sessions.write(
       _key,
       jsonEncode({'token': s.sessionToken, 'anonymous': s.player.isAnonymous}),
@@ -501,12 +500,18 @@ class JustCloudAuth {
     return s.player;
   }
 
+  /// [token] is the access token from now on. A minute's margin, so a call
+  /// doesn't leave with one about to lapse.
+  void _useToken(String token, Duration lasts) {
+    _accessToken = token;
+    _accessExpires = _now().add(lasts - const Duration(minutes: 1));
+  }
+
   /// A link's answer: from a 1.2.0 server, with an access token that says
   /// the player has an account now, kept in place of the one before.
   Future<Player> _linked(Player p) async {
     if (p case LinkedPlayer(:final accessToken?, :final expiresIn?)) {
-      _accessToken = accessToken;
-      _accessExpires = _now().add(expiresIn - const Duration(minutes: 1));
+      _useToken(accessToken, expiresIn);
     }
     return _updated(p is LinkedPlayer ? p.player : p);
   }

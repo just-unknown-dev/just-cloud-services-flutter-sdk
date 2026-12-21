@@ -134,7 +134,14 @@ void main() {
     );
     final elsewhere = provider(sessions: MemorySessionStore());
     await elsewhere.signInWithUsername('ana', 'password one');
+    final before = await p.accessToken();
     await p.changePassword('password one', 'password two');
+    // The access token from before can't add a way in: the answer's is kept.
+    final after = await p.accessToken();
+    expect(after, isNot(before));
+    server.passwordAnswersToken = false; // A server before 1.4.0.
+    await p.changePassword('password two', 'password two');
+    expect(await p.accessToken(), after);
     final other = provider(sessions: MemorySessionStore());
     await expectLater(
       other.signInWithUsername('ana', 'password one'),

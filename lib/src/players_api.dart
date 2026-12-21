@@ -446,23 +446,33 @@ class PlayersApi {
   );
 
   /// Changes the player's password. Their other sessions end: only
-  /// [sessionToken]'s, if given, stays.
-  Future<void> changePassword(
+  /// [sessionToken]'s, if given, stays. Answers with the access token to use
+  /// from now on (null from a server before 1.4.0): one from before can't add
+  /// a way in or confirm an email any more.
+  Future<({String accessToken, Duration expiresIn})?> changePassword(
     String accessToken,
     String password,
     String newPassword, {
     String? sessionToken,
-  }) => _call(
-    'POST',
-    'me/password',
-    accessToken: accessToken,
-    body: {
-      'password': password,
-      'newPassword': newPassword,
-      'sessionToken': ?sessionToken,
-    },
-    once: true,
-  );
+  }) async {
+    final json = await _call(
+      'POST',
+      'me/password',
+      accessToken: accessToken,
+      body: {
+        'password': password,
+        'newPassword': newPassword,
+        'sessionToken': ?sessionToken,
+      },
+      once: true,
+    );
+    return switch (json) {
+      {'accessToken': final String access, 'expiresIn': final num seconds}
+          when access.isNotEmpty =>
+        (accessToken: access, expiresIn: Duration(seconds: seconds.toInt())),
+      _ => null,
+    };
+  }
 
   /// Where the file of [accessToken]'s player's data is up to.
   Future<DataExport> dataExport(String accessToken) async =>
