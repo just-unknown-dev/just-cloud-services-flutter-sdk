@@ -91,12 +91,15 @@ class DataApi {
 
   /// [method] on `v1/{game}/{path}`, with [query] and a JSON [body]: the
   /// answer's JSON object. Throws [DataException], or the
-  /// [PlayersException] of a sign-in that couldn't be renewed.
+  /// [PlayersException] of a sign-in that couldn't be renewed. With
+  /// [retryBusy] false, a 503 comes back at once, for a call that mustn't
+  /// be sent twice in a row (a store purchase).
   Future<Map<String, Object?>> call(
     String method,
     String path, {
     Map<String, String>? query,
     Object? body,
+    bool retryBusy = true,
   }) async {
     final url = _base
         .resolve('v1/${Uri.encodeComponent(game)}/$path')
@@ -114,7 +117,7 @@ class DataApi {
         attempt--;
         continue;
       }
-      final pause = _retryAfter(response);
+      final pause = retryBusy ? _retryAfter(response) : null;
       if (pause != null && attempt < tries) {
         await _wait(pause * attempt);
         continue;

@@ -198,7 +198,10 @@ class PlayersException implements Exception {
   /// `creator-limit` (409) or `community-full` (507); and for comments,
   /// `token-outdated`, `account-required` and `text-refused` too,
   /// `commenting-banned` (403), `comments-closed`, `thread-full`,
-  /// `replies-full` or `comment-hidden` (409). Null for any
+  /// `replies-full` or `comment-hidden` (409); for the economy,
+  /// `not-enough`, `held-max`, `not-for-sale`, `not-consumable`,
+  /// `purchase-pending` or `purchase-taken` (409), `earn-limit` (429),
+  /// `purchase-refused` (400) or `store-off` (503). Null for any
   /// other refusal, and when the SDK refused by itself. Unlike [errors], a
   /// code never changes.
   ///

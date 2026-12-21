@@ -3,8 +3,8 @@
 Just Cloud Services for Flutter apps and games: player accounts (a game
 signs its players in, and gets a player ID to keep their progress under),
 and with the same sign-in, the player's data in the cloud, display names,
-leaderboards, achievements, player files, shared files, games players make (community
-games), comments on games, friends, follows and blocks, remote config and
+leaderboards, achievements, a wallet with store purchases, player files,
+shared files, games players make (community games), comments on games, friends, follows and blocks, remote config and
 analytics; and the game's own files, which need no sign-in. It needs no game
 engine.
 
@@ -426,6 +426,69 @@ rises and stops at the goal; sending less, or to an unlocked achievement,
 changes nothing. `unlockedNow` is true only for the call that unlocked it.
 One achievement takes one call a second at most (a 429). The server checks
 the number, not how the player got it, as with scores.
+
+## Economy and store purchases
+
+The developer makes the game's catalog in the dashboard: currencies, items
+with their prices, earn rules (a daily bonus, a reward), and store
+products, and turns on the Economy service. The server keeps each player's
+balances and items, and changes them only by the catalog: the game never
+sets a balance.
+
+```dart
+final economy = JustCloudEconomy(auth);
+final wallet = await economy.wallet();
+print(wallet.balance('coins'));
+await economy.buy('potion', quantity: 2);
+await economy.use('potion');
+final bonus = await economy.earn('daily');
+```
+
+| Method | Does |
+|---|---|
+| `wallet()` | The catalog in the developer's order, with the player's balances, held items, earn rules' uses today, store products, and `account` for the stores |
+| `buy(item, quantity:)` | Buys with the item's prices: `not-enough`, `held-max` or `not-for-sale` when it can't |
+| `use(item, quantity:)` | Uses up a consumable the player holds |
+| `earn(rule)` | Earns by an earn rule: `too-soon` or `earn-limit` (429) past its caps |
+| `redeemPlay(packageName:, token:)` | Redeems a Google Play purchase |
+| `redeemAppStore(transaction)` | Redeems an App Store purchase |
+
+Store purchases are made with flutter.dev's
+[in_app_purchase](https://pub.dev/packages/in_app_purchase), then redeemed:
+
+```dart
+final wallet = await economy.wallet();
+final products = await InAppPurchase.instance.queryProductDetails(
+  wallet.skus(Platform.isIOS ? CloudStore.appStore : CloudStore.play),
+);
+// Buying: the account makes the purchase this player's alone.
+InAppPurchase.instance.buyConsumable(
+  purchaseParam: PurchaseParam(
+    productDetails: products.productDetails.first,
+    applicationUserName: wallet.account,
+  ),
+  autoConsume: false, // The server consumes it once it's granted.
+);
+// In the purchase stream:
+if (purchase.status == PurchaseStatus.purchased ||
+    purchase.status == PurchaseStatus.restored) {
+  final proof = purchase.verificationData.serverVerificationData;
+  if (Platform.isIOS) {
+    await economy.redeemAppStore(proof);
+    await InAppPurchase.instance.completePurchase(purchase);
+  } else {
+    await economy.redeemPlay(packageName: 'com.example.mygame', token: proof);
+  }
+}
+```
+
+Each purchase grants once: sent again, it answers `already` and changes
+nothing. On Google Play the server consumes or acknowledges the purchase
+after granting it, so don't complete it in the game. A purchase that wasn't
+redeemed (no connection, a 503, `purchase-pending`) stays with the store:
+send it again later. A send isn't retried on its own, since the server takes
+one purchase every 2 seconds a player. Refunded purchases are taken back by
+the server.
 
 ## Storage and analytics
 

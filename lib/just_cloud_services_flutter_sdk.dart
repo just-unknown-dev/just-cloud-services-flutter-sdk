@@ -2,7 +2,8 @@
 /// (docs/design/player-accounts.md in just_cloud_services), and with the
 /// same sign-in, cloud data, names and leaderboards
 /// (docs/design/cloud-data-leaderboards.md), achievements
-/// (docs/design/achievements.md), game files, player files,
+/// (docs/design/achievements.md), the economy and store purchases
+/// (docs/design/economy.md), game files, player files,
 /// shared files and analytics (docs/design/storage-analytics.md), games
 /// players make (docs/design/community.md), comments on games
 /// (docs/design/comments.md), friends, follows and blocks
@@ -40,6 +41,7 @@ export 'src/just_cloud_analytics.dart';
 export 'src/just_cloud_auth.dart';
 export 'src/just_cloud_comments.dart';
 export 'src/just_cloud_community.dart';
+export 'src/just_cloud_economy.dart';
 export 'src/just_cloud_data.dart' hide changeValues, readValues;
 export 'src/just_cloud_files.dart';
 export 'src/just_cloud_friends.dart';

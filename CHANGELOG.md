@@ -23,6 +23,17 @@ Needs Just Cloud Services 1.4.0, where each game sets up its own ways in
   sign-in is on.
 - New refusal codes: `method-off` (a way in the game hasn't turned on),
   `code-wrong` and `email-limit`.
+- **Economy and store purchases:** `JustCloudEconomy`, with `wallet()`,
+  `buy`, `use`, `earn`, `redeemPlay` and `redeemAppStore`. The developer
+  makes the currencies, items, earn rules and store products in the
+  dashboard; the server keeps each player's balances and items, checks
+  Google Play and App Store purchases with the store, grants each once,
+  and takes back refunds. `CloudWallet.account` is what the game passes
+  in_app_purchase as `applicationUserName`. New refusal codes:
+  `not-enough`, `held-max`, `not-for-sale`, `not-consumable`,
+  `earn-limit`, `purchase-pending`, `purchase-refused`, `purchase-taken`
+  and `store-off`.
+- `DataApi.call(retryBusy: false)`: a 503 comes back at once.
 - **Achievements:** `JustCloudAchievements`, with `all()`, `mine()`,
   `progress(id, n)` and `unlock(id)`. The developer makes them in the
   dashboard; the server keeps each player's progress, which only rises,
