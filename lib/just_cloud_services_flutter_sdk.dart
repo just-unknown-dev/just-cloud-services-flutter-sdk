@@ -1,7 +1,8 @@
 /// Just Cloud Services for Flutter apps and games: player accounts
 /// (docs/design/player-accounts.md in just_cloud_services), and with the
 /// same sign-in, cloud data, names and leaderboards
-/// (docs/design/cloud-data-leaderboards.md), game files, player files,
+/// (docs/design/cloud-data-leaderboards.md), achievements
+/// (docs/design/achievements.md), game files, player files,
 /// shared files and analytics (docs/design/storage-analytics.md), games
 /// players make (docs/design/community.md), comments on games
 /// (docs/design/comments.md), friends, follows and blocks
@@ -11,9 +12,9 @@
 ///
 /// It needs no game engine. Just Game Engine games connect it to the
 /// engine's services with just_game_services: `JustCloudAuthProvider`,
-/// `JustCloudLeaderboardProvider`, `JustCloudAnalyticsService`, and
-/// `JustCloudSync`, which keeps achievements, currencies and the inventory
-/// in the cloud.
+/// `JustCloudLeaderboardProvider`, `JustCloudAchievementProvider`,
+/// `JustCloudAnalyticsService`, and `JustCloudSync`, which keeps currencies
+/// and the inventory in the cloud.
 library;
 
 export 'src/config.dart'
@@ -34,6 +35,7 @@ export 'src/config_file.dart' show JustCloudPlatform;
 export 'src/data_api.dart' show DataApi, DataException;
 export 'src/apple/apple.dart';
 export 'src/google/google.dart';
+export 'src/just_cloud_achievements.dart';
 export 'src/just_cloud_analytics.dart';
 export 'src/just_cloud_auth.dart';
 export 'src/just_cloud_comments.dart';

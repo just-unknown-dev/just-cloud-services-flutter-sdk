@@ -23,6 +23,10 @@ Needs Just Cloud Services 1.4.0, where each game sets up its own ways in
   sign-in is on.
 - New refusal codes: `method-off` (a way in the game hasn't turned on),
   `code-wrong` and `email-limit`.
+- **Achievements:** `JustCloudAchievements`, with `all()`, `mine()`,
+  `progress(id, n)` and `unlock(id)`. The developer makes them in the
+  dashboard; the server keeps each player's progress, which only rises,
+  and says which call unlocked one (`unlockedNow`).
 - Google and Apple share the page a game serves on 127.0.0.1 while a
   sign-in runs in a browser; Apple's waits on port 47127, Google's on
   47126.

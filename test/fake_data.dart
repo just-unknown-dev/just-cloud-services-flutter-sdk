@@ -32,6 +32,13 @@ class FakeData {
   /// Board id -> player ID -> score (higher is better).
   final scores = <String, Map<String, int>>{};
 
+  /// Achievement id -> its settings, as the developer made it.
+  final achievements = <String, Map<String, Object?>>{};
+
+  /// Player ID -> achievement id -> their progress, and when they unlocked
+  /// it.
+  final progress = <String, Map<String, ({int progress, String? at})>>{};
+
   /// "METHOD path?query", call by call.
   final calls = <String>[];
 
@@ -136,6 +143,35 @@ class FakeData {
         'period': '2026-12-11',
         'ends': '2026-12-12T00:00:00.000Z',
       };
+
+  /// Makes an achievement, as the developer does in the dashboard.
+  Map<String, Object?> achievement(
+    String id, {
+    String? name,
+    int goal = 1,
+    int points = 0,
+    bool hidden = false,
+    String? icon,
+  }) => achievements[id] = {
+    'id': id,
+    'name': name ?? id,
+    'description': '',
+    'goal': goal,
+    'points': points,
+    'icon': icon,
+    if (hidden) 'hidden': true,
+  };
+
+  /// [a] as a player sees it, with their [state].
+  Map<String, Object?> _achievement(
+    Map<String, Object?> a,
+    ({int progress, String? at})? state,
+  ) => {
+    ...a,
+    'progress': state?.progress ?? 0,
+    'unlocked': state?.at != null,
+    'unlockedAt': state?.at,
+  };
 
   Future<http.Response> _answer(http.Request req) async {
     if (req.url.host == FakeStorage.host) return storage.answer(req);
@@ -244,6 +280,52 @@ class FakeData {
                   mine + 1,
                   (mine + 1 + around).clamp(0, rows.length),
                 ),
+        });
+      case ('GET', ['achievements']):
+        final mine = progress[me] ?? const {};
+        final listed = <Map<String, Object?>>[];
+        var hidden = 0;
+        for (final a in achievements.values) {
+          final state = mine[a['id']];
+          if (a['hidden'] == true && state?.at == null) {
+            hidden++;
+            continue;
+          }
+          listed.add(_achievement(a, state));
+        }
+        return _ok({'achievements': listed, 'hidden': hidden});
+      case ('POST', ['achievements', final id]):
+        final a = achievements[id];
+        if (a == null) return _error(404, '$game has no achievement "$id".');
+        final goal = a['goal']! as int;
+        final asked = body['progress'];
+        final int target;
+        if (body['unlock'] == true && asked == null) {
+          target = goal;
+        } else if (body['unlock'] == null && asked is int && asked >= 0) {
+          target = asked < goal ? asked : goal;
+        } else {
+          return _error(
+            400,
+            'Send {"progress": n}, a whole number from 0 to $goal, or '
+            '{"unlock": true}.',
+          );
+        }
+        final mine = progress.putIfAbsent(me, () => {});
+        final was = mine[id];
+        if (was?.at != null || target <= (was?.progress ?? 0)) {
+          return _ok({
+            'achievement': _achievement(a, was),
+            'unlockedNow': false,
+          });
+        }
+        final now = mine[id] = (
+          progress: target,
+          at: target >= goal ? '2026-12-11T10:00:00Z' : null,
+        );
+        return _ok({
+          'achievement': _achievement(a, now),
+          'unlockedNow': now.at != null,
         });
       case ('POST', ['boards', final id]):
         if (boards[id] == null) return _error(404, 'No leaderboard "$id".');

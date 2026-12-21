@@ -3,7 +3,7 @@
 Just Cloud Services for Flutter apps and games: player accounts (a game
 signs its players in, and gets a player ID to keep their progress under),
 and with the same sign-in, the player's data in the cloud, display names,
-leaderboards, player files, shared files, games players make (community
+leaderboards, achievements, player files, shared files, games players make (community
 games), comments on games, friends, follows and blocks, remote config and
 analytics; and the game's own files, which need no sign-in. It needs no game
 engine.
@@ -26,9 +26,10 @@ It needs Flutter 3.47.1 or newer.
 [just_game_services](https://pub.dev/packages/just_game_services) connects
 this package to the engine's services: `JustCloudAuthProvider` for its
 `AuthManager`, `JustCloudLeaderboardProvider` for its `LeaderboardManager`,
+`JustCloudAchievementProvider` for its `AchievementManager`,
 `JustCloudAnalyticsService`, which the engine starts and stops, and
-`JustCloudSync`, which keeps the engine's achievements, currency and
-inventory in the cloud. Its README says which versions of this package each
+`JustCloudSync`, which keeps the engine's currency and inventory in the
+cloud (and its achievements, for a game without the Achievements service). Its README says which versions of this package each
 of its releases supports.
 
 ## Before a game can sign players in
@@ -327,7 +328,7 @@ Pass your own `SessionStore` to keep it elsewhere, such as the OS keychain or
 keystore. Android's keystore keys never leave the phone, so there a guest
 player starts over after a reinstall or on a new phone.
 
-## Cloud data, names and leaderboards
+## Cloud data, names, leaderboards and achievements
 
 These call the data API with the signed-in player's access token, and
 `JustCloudAuth`'s API key: sign in first. Its address comes from
@@ -398,6 +399,33 @@ There's no built-in screen: the game draws what these return.
 | `top(board, period:, limit:)` | The top 1–100 of `current`, `previous`, `all` or a period like `2026-W50` |
 | `previousTop(board)` | Yesterday's, last week's or last month's winners |
 | `myScore(board, around:)` | The player's rank (up to 1,000; past that, none), with up to 10 scores either side |
+
+### Achievements
+
+The developer makes achievements in the dashboard (an id like `first-win`,
+a name and description, a goal of steps, points, an icon from the game's
+files, and whether it's hidden until unlocked), and turns on the
+Achievements service.
+
+```dart
+final achievements = JustCloudAchievements(auth);
+await achievements.unlock('first-win');
+final step = await achievements.progress('collector', coins);
+if (step.unlockedNow) showUnlocked(step.achievement);
+```
+
+| Method | Does |
+|---|---|
+| `all()` | The game's achievements in the developer's order, each with the player's progress; `hidden` counts the hidden ones not unlocked yet |
+| `mine()` | Those the player has unlocked |
+| `progress(id, n)` | Raises the player's progress to `n` steps, unlocking at the goal |
+| `unlock(id)` | Unlocks it, whatever its goal |
+
+Send the total so far, not the steps since the last call. Progress only
+rises and stops at the goal; sending less, or to an unlocked achievement,
+changes nothing. `unlockedNow` is true only for the call that unlocked it.
+One achievement takes one call a second at most (a 429). The server checks
+the number, not how the player got it, as with scores.
 
 ## Storage and analytics
 
