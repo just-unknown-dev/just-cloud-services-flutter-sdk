@@ -201,7 +201,8 @@ class PlayersException implements Exception {
   /// `replies-full` or `comment-hidden` (409); for the economy,
   /// `not-enough`, `held-max`, `not-for-sale`, `not-consumable`,
   /// `purchase-pending` or `purchase-taken` (409), `earn-limit` (429),
-  /// `purchase-refused` (400) or `store-off` (503). Null for any
+  /// `purchase-refused` (400) or `store-off` (503); for push
+  /// notifications, `too-soon` (429). Null for any
   /// other refusal, and when the SDK refused by itself. Unlike [errors], a
   /// code never changes.
   ///

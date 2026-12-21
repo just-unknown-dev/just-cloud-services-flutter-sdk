@@ -490,6 +490,36 @@ send it again later. A send isn't retried on its own, since the server takes
 one purchase every 2 seconds a player. Refunded purchases are taken back by
 the server.
 
+## Push notifications (trial)
+
+A trial, for Android. The developer adds Push to the game's project in the
+dashboard, with the game's own Firebase project's service account, and sends
+notifications from there: to everyone, to one player, or a test to one
+device. The game gets the device's registration from
+[firebase_messaging](https://pub.dev/packages/firebase_messaging) and
+registers it for the signed-in player:
+
+```dart
+final push = JustCloudPush(auth);
+final messaging = FirebaseMessaging.instance;
+await messaging.requestPermission();
+final token = await messaging.getToken();
+if (token != null) await push.register(token);
+messaging.onTokenRefresh.listen(push.register);
+await messaging.subscribeToTopic(push.topic); // Sends to everyone.
+```
+
+| Member | Does |
+|---|---|
+| `register(token)` | Registers this device's FCM registration token for the player |
+| `registerInstallation(fid)` | Registers it by its Firebase Installation ID instead, for a game that turned on firebase_messaging's FID registration |
+| `unregister(id)` | The player's device gone: their notifications stop on it. Call it before signing out |
+| `topic` | `jcs-{game}`, the topic sends to everyone go to |
+
+A player has at most 5 devices: a sixth drops the one seen longest ago. A
+device another player registers becomes theirs alone. A device registers at
+most every 2 seconds (`too-soon`, 429).
+
 ## Storage and analytics
 
 The developer adds Storage and Analytics to the game's project in the

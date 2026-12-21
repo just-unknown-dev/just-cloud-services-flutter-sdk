@@ -34,6 +34,10 @@ Needs Just Cloud Services 1.4.0, where each game sets up its own ways in
   `earn-limit`, `purchase-pending`, `purchase-refused`, `purchase-taken`
   and `store-off`.
 - `DataApi.call(retryBusy: false)`: a 503 comes back at once.
+- **Push notifications (trial, Android):** `JustCloudPush`, with
+  `register(token)`, `registerInstallation(fid)`, `unregister(id)` and
+  `topic`. The game gets the registration from firebase_messaging with its
+  own Firebase project; the developer sends from the dashboard.
 - **Achievements:** `JustCloudAchievements`, with `all()`, `mine()`,
   `progress(id, n)` and `unlock(id)`. The developer makes them in the
   dashboard; the server keeps each player's progress, which only rises,
