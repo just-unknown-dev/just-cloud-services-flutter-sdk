@@ -301,15 +301,18 @@ class JustCloudAuth {
   /// Sends a 6-digit code to [email], for the signed-in player, who has a
   /// username. [verifyEmail] with the code adds it: they can then sign in
   /// with it ([signInWithEmail]), and reset a forgotten password
-  /// ([requestPasswordReset]). Codes last 15 minutes; an address gets 5
-  /// emails an hour (a 429 with code `email-limit`). False when the email
-  /// is theirs already, and none was sent.
-  Future<bool> addEmail(String email) async =>
-      _api.addEmail(await accessToken(), email);
+  /// ([requestPasswordReset]). [password] is theirs: an email can reset it,
+  /// so the game asks for it again, as for [changePassword]; a wrong one is
+  /// a 403. Codes last 15 minutes; an address gets 5 emails an hour and 10
+  /// a day (a 429 with code `email-limit`). False when the email is theirs
+  /// already, and none was sent.
+  Future<bool> addEmail(String email, {required String password}) async =>
+      _api.addEmail(await accessToken(), email, password);
 
-  /// Adds the email [addEmail] sent [code] to. A wrong or old code is a
-  /// [PlayersException] with code `code-wrong`; 5 wrong tries end the code.
-  /// A 409 means another player of the game has the email.
+  /// Adds the email [addEmail] sent [code] to; one it replaces is told. A
+  /// wrong or old code is a [PlayersException] with code `code-wrong`, and
+  /// after 5 tries so is the right one. A 409 means another player of the
+  /// game has the email.
   Future<Player> verifyEmail(String code) async =>
       _updated(await _api.verifyEmail(await accessToken(), code));
 

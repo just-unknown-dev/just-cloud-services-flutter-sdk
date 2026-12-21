@@ -318,7 +318,14 @@ void main() {
     test("a username's email: added with its code, then a way in, and a "
         'forgotten password reset with another', () async {
       final me = await auth.signUpWithUsername('rooftop_rae', 'hunter22!');
-      expect(await auth.addEmail(' Rae@Example.com '), isTrue);
+      await expectLater(
+        auth.addEmail('rae@example.com', password: 'a guess'),
+        throwsA(isA<PlayersException>().having((e) => e.status, 'status', 403)),
+      );
+      expect(
+        await auth.addEmail(' Rae@Example.com ', password: 'hunter22!'),
+        isTrue,
+      );
       final code = fake.inbox['rae@example.com']!;
       await expectLater(
         auth.verifyEmail('000000'),
@@ -329,7 +336,10 @@ void main() {
       final confirmed = await auth.verifyEmail(code);
       expect(confirmed.email, 'rae@example.com');
       expect(auth.player.value!.email, 'rae@example.com');
-      expect(await auth.addEmail('rae@example.com'), isFalse);
+      expect(
+        await auth.addEmail('rae@example.com', password: 'hunter22!'),
+        isFalse,
+      );
 
       await auth.signOut();
       expect(

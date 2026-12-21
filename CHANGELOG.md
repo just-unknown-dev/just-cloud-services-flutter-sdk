@@ -17,6 +17,7 @@ Needs Just Cloud Services 1.4.0, where each game sets up its own ways in
 - **Emails and password resets:** `addEmail`, `verifyEmail`,
   `signInWithEmail`, `requestPasswordReset` and `resetPassword`, for
   players with a username. `Player.email` is their confirmed email.
+  `addEmail` takes the player's password, since an email can reset it.
 - The config's and options' `appleServicesId`
   (`--dart-define=JUST_CLOUD_APPLE_SERVICES_ID`), written by `configure`.
   The Google client ID is now each game's own, in its config once Google

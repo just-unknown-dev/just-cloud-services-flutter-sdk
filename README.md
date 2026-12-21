@@ -192,7 +192,7 @@ and the start of their ID ("Player ABC234"), never the username:
 | `signInWithGoogle()`, `signInWithApple()` | Signs in as a Google or Apple account's player in this game, or makes one |
 | `signUpWithUsername(u, p)`, `signInWithUsername(u, p)` | Usernames: 3–20 letters, digits, `_`, `.`, `-`; passwords 8–128 characters |
 | `linkGoogle()`, `linkApple()`, `linkUsername(u, p)` | Adds a way in to the signed-in player; their ID stays |
-| `addEmail(email)`, `verifyEmail(code)` | Adds an email to a username, confirmed with a 6-digit code emailed to it |
+| `addEmail(email, password: p)`, `verifyEmail(code)` | Adds an email to a username, confirmed with a 6-digit code emailed to it |
 | `signInWithEmail(email, p)` | Signs in with a confirmed email and the username's password |
 | `requestPasswordReset(email)`, `resetPassword(email, code, p)` | A forgotten password: a code by email, then a new password; every session ends |
 | `changePassword(current, next)` | Signs the player's other devices out; this one stays signed in |
@@ -277,12 +277,14 @@ sign-in when they delete their account, as Apple requires.
 
 ### Email and password reset
 
-A player with a username adds an email with `addEmail(email)`: a 6-digit
-code goes to it, and `verifyEmail(code)` confirms it. They can then sign in
+A player with a username adds an email with `addEmail(email, password: p)`:
+a 6-digit code goes to it, and `verifyEmail(code)` confirms it. It takes
+their password, since an email can reset it. They can then sign in
 with `signInWithEmail(email, password)`, and reset a forgotten password with
 `requestPasswordReset(email)` and `resetPassword(email, code, newPassword)`.
 Codes last 15 minutes and take 5 tries (code `code-wrong`); an address gets 5
-emails an hour and a game 1,000 a day (a 429 with code `email-limit`).
+emails an hour and 10 a day, a network asks for 10 an hour, and a game sends
+1,000 a day (a 429 with code `email-limit`).
 `requestPasswordReset` answers the same whether or not anyone has the email.
 Emails come from `no-reply@justunknown.com` in the game's name, or from the
 developer's own domain once it's verified.

@@ -388,13 +388,18 @@ class PlayersApi {
   );
 
   /// Sends a 6-digit code to [email], for [accessToken]'s player, who has a
-  /// username: whether it sent one (false: the email is theirs already).
-  Future<bool> addEmail(String accessToken, String email) async =>
+  /// username and gives their [password]: whether it sent one (false: the
+  /// email is theirs already).
+  Future<bool> addEmail(
+    String accessToken,
+    String email,
+    String password,
+  ) async =>
       (await _call(
         'POST',
         'me/email',
         accessToken: accessToken,
-        body: {'email': email},
+        body: {'email': email, 'password': password},
         once: true,
       ))['sent'] ==
       true;

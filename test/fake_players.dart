@@ -263,6 +263,9 @@ class FakePlayers {
         }
         final email = (body['email'] as String).trim().toLowerCase();
         if (player['email'] == email) return _ok({'sent': false});
+        if (passwords[caller] != body['password']) {
+          return _error(403, 'The password is wrong.');
+        }
         adding[caller] = email;
         inbox[email] = '${100000 + _next++}';
         return _ok({'sent': true, 'email': email});
