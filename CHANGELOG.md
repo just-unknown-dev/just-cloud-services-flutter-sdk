@@ -46,6 +46,9 @@ Needs Just Cloud Services 1.4.0, where each game sets up its own ways in
   `dataExport()`. The server makes one JSON file of everything the game
   keeps about the player and gives a link to download it, for 24 hours. New
   refusal code: `exports-daily-limit`.
+- **Achievement rewards:** `CloudAchievement.reward` is what unlocking it
+  gives from the game's economy, and `AchievementProgress.reward` (a
+  `CloudReward`) what this unlock paid, with the player's new balances.
 - **Extra boards for community games:** `publish` and `update` take
   `boards`, up to two of `CommunityBoardKind.levels`, `survival` and
   `fastest`, beside the game's own `board`; `CommunityGame.boards` lists

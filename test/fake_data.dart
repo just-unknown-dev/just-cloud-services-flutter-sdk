@@ -327,9 +327,20 @@ class FakeData {
           progress: target,
           at: target >= goal ? '2026-12-11T10:00:00Z' : null,
         );
+        final reward = a['reward'] as Map<String, Object?>?;
         return _ok({
           'achievement': _achievement(a, now),
           'unlockedNow': now.at != null,
+          if (now.at != null && reward != null)
+            'reward': {
+              'granted': reward,
+              'balances': {
+                for (final MapEntry(:key, :value)
+                    in (reward['currencies']! as Map<String, int>).entries)
+                  key: 100 + value,
+              },
+              'items': reward['items'],
+            },
         });
       case ('POST', ['boards', final id]):
         if (boards[id] == null) return _error(404, 'No leaderboard "$id".');

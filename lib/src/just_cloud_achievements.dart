@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'data_api.dart';
 import 'just_cloud_auth.dart';
+import 'just_cloud_economy.dart';
 
 /// One of the game's achievements, as its developer made it in the
 /// dashboard, with the signed-in player's progress on it.
@@ -17,6 +18,7 @@ class CloudAchievement {
     this.goal = 1,
     this.points = 0,
     this.icon,
+    this.reward,
     this.hidden = false,
     this.progress = 0,
     this.unlockedAt,
@@ -31,6 +33,9 @@ class CloudAchievement {
       goal: goal < 1 ? 1 : goal,
       points: intOf(json, 'points'),
       icon: json['icon'] is String ? json['icon'] as String : null,
+      reward: json['reward'] is Map<String, Object?>
+          ? CloudGrants.fromJson(objectOf(json, 'reward'))
+          : null,
       hidden: json['hidden'] == true,
       progress: intOf(json, 'progress'),
       unlockedAt: timeOf(json, 'unlockedAt'),
@@ -52,6 +57,10 @@ class CloudAchievement {
   /// One of the game's files, by its path, for `JustCloudFiles`; null for
   /// none.
   final String? icon;
+
+  /// What unlocking it gives, once, from the game's economy; null for
+  /// nothing, and while the project doesn't have Economy.
+  final CloudGrants? reward;
 
   /// It's hidden until unlocked. Hidden ones the player hasn't unlocked
   /// aren't listed: [AchievementList.hidden] counts them.
@@ -91,17 +100,43 @@ class AchievementList {
   int get points => unlocked.fold(0, (sum, a) => sum + a.points);
 }
 
+/// What unlocking an achievement gave the player.
+class CloudReward extends CloudWalletChange {
+  const CloudReward({
+    required super.balances,
+    required super.items,
+    required this.granted,
+  });
+
+  factory CloudReward.fromJson(Map<String, Object?> json) {
+    final change = CloudWalletChange.fromJson(json);
+    return CloudReward(
+      balances: change.balances,
+      items: change.items,
+      granted: CloudGrants.fromJson(objectOf(json, 'granted')),
+    );
+  }
+
+  /// What it added: less than the achievement's [CloudAchievement.reward]
+  /// where the player reached a max.
+  final CloudGrants granted;
+}
+
 /// What sending progress did.
 class AchievementProgress {
   const AchievementProgress({
     required this.achievement,
     required this.unlockedNow,
+    this.reward,
   });
 
   factory AchievementProgress.fromJson(Map<String, Object?> json) =>
       AchievementProgress(
         achievement: CloudAchievement.fromJson(objectOf(json, 'achievement')),
         unlockedNow: json['unlockedNow'] == true,
+        reward: json['reward'] is Map<String, Object?>
+            ? CloudReward.fromJson(objectOf(json, 'reward'))
+            : null,
       );
 
   /// The achievement, with the player's progress now.
@@ -109,6 +144,12 @@ class AchievementProgress {
 
   /// Whether this call unlocked it: show the player, once.
   final bool unlockedNow;
+
+  /// What the unlock paid, with the player's new balances: null unless this
+  /// call unlocked an achievement with a reward. If an unlock's answer is
+  /// lost, the next one says it's unlocked already, without this: read
+  /// [JustCloudEconomy.wallet] again.
+  final CloudReward? reward;
 }
 
 /// A game's achievements in Just Cloud Services, for its signed-in player:
@@ -126,7 +167,8 @@ class AchievementProgress {
 /// progress: it only rises, never past the goal, and the achievement
 /// unlocks at the goal. Sending less than the player has, or progress on an
 /// achievement they've unlocked, changes nothing. One achievement's progress
-/// takes one call a second at most. There is no built-in screen: draw what
+/// takes one call a second at most. An achievement may pay a reward from
+/// the game's economy, once, as it unlocks. There is no built-in screen: draw what
 /// [all] returns. Calls throw [DataException].
 ///
 /// Just Game Engine games give it to just_game_services'

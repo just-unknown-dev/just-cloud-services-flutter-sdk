@@ -413,6 +413,7 @@ final achievements = JustCloudAchievements(auth);
 await achievements.unlock('first-win');
 final step = await achievements.progress('collector', coins);
 if (step.unlockedNow) showUnlocked(step.achievement);
+if (step.reward case final reward?) showCoins(reward.balances['coins']);
 ```
 
 | Method | Does |
@@ -427,6 +428,10 @@ rises and stops at the goal; sending less, or to an unlocked achievement,
 changes nothing. `unlockedNow` is true only for the call that unlocked it.
 One achievement takes one call a second at most (a 429). The server checks
 the number, not how the player got it, as with scores.
+
+With Economy on, an achievement may have a `reward` of currencies and items:
+the server pays it once, as the achievement unlocks, and the answer's
+`reward` says what was granted and the new balances.
 
 ## Economy and store purchases
 

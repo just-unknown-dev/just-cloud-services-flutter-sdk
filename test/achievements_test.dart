@@ -78,6 +78,34 @@ void main() {
     expect((await achievements.mine()).length, 2);
   });
 
+  test('a reward: what it gives, and what the unlock paid, once', () async {
+    server.achievements['treasure'] = {
+      'id': 'treasure',
+      'name': 'Treasure',
+      'description': '',
+      'goal': 1,
+      'points': 0,
+      'icon': null,
+      'reward': {
+        'currencies': {'coins': 50},
+        'items': {'potion': 2},
+      },
+    };
+    final listed = (await achievements.all()).achievements;
+    expect(listed.first.reward, isNull);
+    final treasure = listed.singleWhere((a) => a.id == 'treasure');
+    expect(treasure.reward!.currencies, {'coins': 50});
+    expect(treasure.reward!.items, {'potion': 2});
+
+    final won = await achievements.unlock('treasure');
+    expect(won.unlockedNow, isTrue);
+    expect(won.reward!.granted.currencies, {'coins': 50});
+    expect(won.reward!.balances, {'coins': 150});
+    expect(won.reward!.items, {'potion': 2});
+    final again = await achievements.unlock('treasure');
+    expect((again.unlockedNow, again.reward), (false, null));
+  });
+
   test('refusals: a bad number, an unknown achievement, too soon', () async {
     await expectLater(
       achievements.progress('collector', -1),
